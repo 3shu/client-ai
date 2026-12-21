@@ -59,8 +59,12 @@ Cada tarea termina con `gofmt -l .`, `go vet ./...` y `go test ./...` en verde, 
 | 4 | Detección del sandbox y fila nueva en `doctor` | Prueba por sistema con `PATH` controlado: con y sin `bwrap` en Linux | S |
 | 5 | Control de procesos: `Prepare` y `Terminate` | Con el Claude falso en espera: termina con la señal, y si la ignora se cierra tras la gracia; no queda ningún proceso hijo | S |
 | 6 | `testenv` en Windows: `PATH`, `USERPROFILE`, `git.exe`, Claude falso `.exe` | La suite completa pasa en Windows en la CI | S |
-| 7 | `.github/workflows/ci.yml` | `actionlint` si está disponible; si no, revisión manual. Primera ejecución tras el push de Mario | S, falta la primera ejecución |
-| 8 | Cierre | CI verde en los tres; `doctor` real en tu Mac sigue en orden y no toca `~/.claude` ni `~/.claude-sdc` | `doctor` real: S. CI: pendiente del push |
+| 7 | `.github/workflows/ci.yml` | `actionlint` si está disponible; si no, revisión manual. Primera ejecución tras el push de Mario | S |
+| 8 | Cierre | CI verde en los tres; `doctor` real en tu Mac sigue en orden y no toca `~/.claude` ni `~/.claude-sdc` | S |
+
+## Cierre
+
+Semana cerrada el 21 de diciembre de 2026. La CI (ejecución 2, commit `5c318f1`) pasó en verde: pruebas en macOS, Linux y Windows, y compilación de los seis binarios. La primera ejecución falló en Windows por pruebas de la semana 1 que suponían rutas de Unix (separador `/`, rutas como `/src/x`, fecha de modificación de carpetas); se corrigieron las pruebas, no el producto.
 
 ## Cómo quedó (21 de diciembre de 2026)
 
@@ -72,7 +76,7 @@ Cambios respecto al plan, ninguno de alcance:
 - **Windows:** el hijo entra en el job object justo después de arrancar; `os/exec` no permite arrancarlo suspendido, así que un proceso que lance en ese instante quedaría fuera.
 - **Sandbox, según la documentación de Claude Code:** en macOS funciona sin instalar nada; en Linux y WSL2 necesita `bwrap` y `socat`; en Windows nativo no existe (solo dentro de WSL2). `doctor` lo muestra como OK o AVISO, nunca como error. No se distingue todavía WSL1 de WSL2.
 - **CI en Windows:** `TMP` y `TEMP` apuntan al directorio temporal del runner, porque el de por defecto está dentro del perfil y `testenv` lo rechaza.
-- **Verificación local:** macOS completo (`go test -race` incluido en `platform`). Linux y Windows solo con `go vet` cruzado y compilación de los seis binarios: Docker no estaba en marcha. Las pruebas exclusivas de Windows (ACL, `PATHEXT`, rutas UNC, job objects) se ejecutarán por primera vez en la CI.
+- **Verificación local:** macOS completo (`go test -race` incluido en `platform`). Linux y Windows solo con `go vet` cruzado y compilación de los seis binarios: Docker no estaba en marcha. Las pruebas exclusivas de Windows (ACL, `PATHEXT`, rutas UNC, job objects) pasaron en la CI.
 - `doctor` real en esta Mac: todo en orden, sandbox «Seatbelt, incluido en macOS», sin cambios en `~/.claude` ni en `~/.claude-sdc`.
 
 ## Decisiones
