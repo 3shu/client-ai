@@ -18,6 +18,9 @@ type Git interface {
 	TopLevel(ctx context.Context, dir string) (string, error)
 	// RemoteURL returns the URL of origin, or "" if there is no origin.
 	RemoteURL(ctx context.Context, dir string) (string, error)
+	// MainWorktree returns the main working tree of the repository that
+	// contains dir; it is the same directory unless dir is a linked worktree.
+	MainWorktree(ctx context.Context, dir string) (string, error)
 	// Version returns the output of git --version.
 	Version(ctx context.Context) (string, error)
 }
@@ -61,6 +64,20 @@ func (g ExecGit) RemoteURL(ctx context.Context, dir string) (string, error) {
 		return "", fmt.Errorf("git remote get-url en %s: %w: %s", dir, err, stderr)
 	}
 	return out, nil
+}
+
+// MainWorktree implements Git. Git always lists the main worktree first.
+func (g ExecGit) MainWorktree(ctx context.Context, dir string) (string, error) {
+	out, stderr, err := g.run(ctx, "-C", dir, "worktree", "list", "--porcelain")
+	if err != nil {
+		return "", fmt.Errorf("git worktree list en %s: %w: %s", dir, err, stderr)
+	}
+	first, _, _ := strings.Cut(out, "\n")
+	path, ok := strings.CutPrefix(strings.TrimSpace(first), "worktree ")
+	if !ok {
+		return "", fmt.Errorf("git worktree list en %s: respuesta inesperada: %q", dir, first)
+	}
+	return filepath.Clean(filepath.FromSlash(path)), nil
 }
 
 // Version implements Git.

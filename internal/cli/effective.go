@@ -1,0 +1,121 @@
+package cli
+
+import (
+	"context"
+	"fmt"
+	"io"
+	"strings"
+	"text/tabwriter"
+	"time"
+
+	"github.com/3shu/client-ai/internal/core"
+	"github.com/3shu/client-ai/internal/policy"
+	"github.com/3shu/client-ai/internal/project"
+)
+
+// loadEffective identifies a repository, by id or by the folder dir, and
+// resolves its policy from the files of its scope only. The policy is nil
+// when the diagnostics have errors.
+func loadEffective(ctx context.Context, d Deps, st *state, id, dir string, task *policy.Values) (project.Project, *policy.Effective, core.Diagnostics, error) {
+	// Without every organization's remote patterns, one of its
+	// repositories could pass as personal.
+	if st.orgDiags.HasErrors() {
+		return project.Project{}, nil, st.orgDiags, nil
+	}
+	p, diags, err := st.registry.Identify(ctx, d.git(), st.remotePatterns(), id, dir)
+	if err != nil || diags.HasErrors() {
+		return p, nil, diags, err
+	}
+	file, err := st.paths.ProfileFile(p.Scope())
+	if err != nil {
+		return p, nil, nil, err
+	}
+	in := policy.Input{Root: st.paths.Root, Project: p.ID, Scope: p.Scope(), Now: d.now(), Task: task}
+	if in.Profile, diags = policy.LoadProfile(file); diags.HasErrors() {
+		return p, nil, diags, nil
+	}
+	in.Repository = policy.NewValues(policy.LayerProject)
+	in.Repository.Add(p.File, p.Root)
+	if org, ok := st.org(p.Organization); ok {
+		in.Organization = policy.NewValues(policy.LayerOrganization)
+		for name, root := range org.Files {
+			file, err := st.paths.OrganizationFile(org.ID, name)
+			if err != nil {
+				return p, nil, nil, err
+			}
+			in.Organization.Add(file, root)
+		}
+		in.Exceptions = org.Exceptions
+	}
+	eff, diags := policy.Resolve(in)
+	return p, eff, diags, nil
+}
+
+func (d Deps) now() time.Time {
+	if d.Now != nil {
+		return d.Now()
+	}
+	return time.Now()
+}
+
+// printEffective shows every value with its origin.
+func printEffective(out io.Writer, st *state, p project.Project, eff *policy.Effective, warnings core.Diagnostics) {
+	fmt.Fprintf(out, "Proyecto  %s (%s)\nRuta      %s\nHash      %s\n", p.ID, p.Scope(), st.display(p.Path), eff.Hash)
+	block := ""
+	w := tabwriter.NewWriter(out, 0, 0, 2, ' ', 0)
+	for _, r := range eff.Items {
+		if r.Key.Block != block {
+			w.Flush()
+			block = r.Key.Block
+			fmt.Fprintf(out, "\n%s\n", block)
+		}
+		var sources []string
+		for _, o := range r.Origins {
+			if s := eff.Source(o); !contains(sources, s) {
+				sources = append(sources, s)
+			}
+		}
+		adjusted := ""
+		if r.Adjustment != "" {
+			adjusted = " (ajustado a la política)"
+		}
+		fmt.Fprintf(w, "  %s\t%s\t%s%s\n", r.Key.Path, policy.Show(r.Value), strings.Join(sources, ", "), adjusted)
+	}
+	w.Flush()
+	fmt.Fprint(out, "\nReglas fijas\n")
+	for _, r := range eff.Rules {
+		fmt.Fprintf(out, "  %d. %s\n", r.ID, r.Text)
+	}
+	if len(warnings) > 0 {
+		fmt.Fprintf(out, "\nAvisos\n\n%s", warnings.Format(st.home))
+	}
+}
+
+// explainKey shows one key. name may leave out the block.
+func explainKey(out io.Writer, eff *policy.Effective, name string) error {
+	for _, prefix := range []string{"", policy.BlockPolicy + ".", policy.BlockPreferences + ".", policy.BlockConventions + "."} {
+		if r, ok := eff.Get(prefix + name); ok {
+			fmt.Fprint(out, eff.Explain(r))
+			return nil
+		}
+	}
+	short := strings.TrimPrefix(name, policy.BlockPreferences+".")
+	if _, ok := policy.Lookup(policy.BlockPreferences, short); ok {
+		fmt.Fprintf(out, "%s.%s: sin definir; lo elegirá el orquestador.\n", policy.BlockPreferences, short)
+		return nil
+	}
+	var known []string
+	for _, k := range policy.Schema() {
+		known = append(known, k.Path)
+	}
+	for _, r := range eff.Items {
+		if r.Key.Block == policy.BlockConventions {
+			known = append(known, r.Key.Path)
+		}
+	}
+	hint := "Consulta todas con client-ai config show."
+	if s := core.Suggest(name, known); s != "" {
+		hint = "¿Quisiste decir " + s + "?"
+	}
+	return fmt.Errorf("clave desconocida: %s. %s", name, hint)
+}

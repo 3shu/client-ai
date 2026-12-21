@@ -8,6 +8,7 @@ import (
 	"io"
 	"os"
 	"runtime/debug"
+	"time"
 
 	"github.com/spf13/cobra"
 
@@ -47,6 +48,8 @@ type Deps struct {
 	Prober claude.Prober
 	// Sandbox reports the sandbox support; nil means platform.Sandbox.
 	Sandbox func() platform.SandboxInfo
+	// Now is the current time, for the exceptions; nil means time.Now.
+	Now func() time.Time
 }
 
 func (d Deps) sandbox() platform.SandboxInfo {

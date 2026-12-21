@@ -1,6 +1,6 @@
 # Contexto de client-ai
 
-Actualizado el 21 de diciembre de 2026 (cierre de la semana 2).
+Actualizado el 21 de diciembre de 2026 (semana 3 en curso).
 
 ## Qué se construye
 
@@ -8,7 +8,7 @@ Un desarrollador ejecuta `client-ai start` dentro de un repositorio. La herramie
 
 - **Carpeta del proyecto:** `/Users/3shumac/Documents/apps/go/client-ai`
 - **Desarrollo:** macOS. El producto también debe funcionar en Linux y Windows.
-- **Estado:** semana 1 cerrada el 21 de diciembre de 2026 (`docs/plan-semana-1.md`). Semana 2 cerrada el mismo día (`docs/plan-semana-2.md`), con la CI en verde en macOS, Linux y Windows. Siguiente: plan de la semana 3.
+- **Estado:** semana 1 cerrada el 21 de diciembre de 2026 (`docs/plan-semana-1.md`). Semana 2 cerrada el mismo día (`docs/plan-semana-2.md`), con la CI en verde en macOS, Linux y Windows. Semana 3 con el código terminado (`docs/plan-semana-3.md`); falta la CI en los tres sistemas.
 
 ## Las dos instancias de Claude Code
 
@@ -76,6 +76,14 @@ Puntos técnicos:
 - En macOS y Windows las rutas se comparan siempre sin distinguir mayúsculas.
 - Mario hace el push que activa la CI.
 - Windows ARM64 solo se compila en la CI; no se ejecutan pruebas en ARM64.
+- El plan de la semana 3 está aprobado (21 de diciembre de 2026): `docs/plan-semana-3.md`.
+- La empresa puede conceder excepciones por repositorio, con vencimiento.
+- Si una tarea pide un modelo no autorizado, se ajusta con un aviso, como en las demás capas.
+- Una excepción sobre un proyecto registrado en otro ámbito es `POL-103`. Si el proyecto no está registrado en esta computadora, se ignora.
+- `network.allowed_hosts` admite el nombre exacto y `*.dominio`, que cubre los subdominios pero no el dominio mismo.
+- De `preferences.tools` se quitan las herramientas de servidores MCP no permitidos (`mcp__<servidor>__…`); las demás pasan como preferencia y no conceden permisos.
+- `ID-204` (tareas con varios repositorios) se implementa con el primer comando que acepte más de un proyecto.
+- La confirmación de `ID-201` llega con `start` (semana 4); hasta entonces es un error.
 
 ## Propuestas sin confirmar
 
@@ -83,7 +91,6 @@ Puntos técnicos:
 - El Security Reviewer usa Opus, o Sonnet si la política no permite Opus.
 - Los documentos de cada tarea se versionan en el repositorio donde se trabaja.
 - El modelo principal se elige automáticamente solo con `client-ai start --task "…"`.
-- La empresa puede conceder excepciones por repositorio, con vencimiento.
 
 ## Vocabulario
 

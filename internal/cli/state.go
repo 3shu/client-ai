@@ -25,6 +25,8 @@ type state struct {
 	// diags are the problems found while loading organizations and
 	// projects; config validate shows them in full.
 	diags core.Diagnostics
+	// orgDiags is the part of diags that concerns organizations/.
+	orgDiags core.Diagnostics
 }
 
 func loadState(d Deps) (*state, error) {
@@ -41,11 +43,30 @@ func loadState(d Deps) (*state, error) {
 	}
 	st := &state{paths: paths, home: home}
 	var diags core.Diagnostics
-	st.orgs, diags = organization.LoadAll(paths)
-	st.diags = append(st.diags, diags...)
+	st.orgs, st.orgDiags = organization.LoadAll(paths)
 	st.registry, diags = project.LoadRegistry(paths, organization.IDs(st.orgs))
-	st.diags = append(st.diags, diags...)
+	st.orgDiags = append(st.orgDiags, st.foreignExceptions()...)
+	st.diags = append(append(st.diags, st.orgDiags...), diags...)
 	return st, nil
+}
+
+// foreignExceptions reports the exceptions an organization writes for a
+// project registered in another scope. A project that is not registered
+// here is ignored: the same policy is copied to several computers.
+func (st *state) foreignExceptions() core.Diagnostics {
+	var diags core.Diagnostics
+	for _, o := range st.orgs {
+		for _, e := range o.Exceptions {
+			if p, ok := st.registry.Get(e.Project); ok && p.Organization != o.ID {
+				diags = append(diags, core.Diagnostic{
+					Code: core.CodeBadException, File: e.File, Line: e.Value.Line, Col: e.Value.Column,
+					Msg:  fmt.Sprintf("Excepción de policy.%s sobre un proyecto ajeno: %s está registrado en %s, no en %s.", e.Key, e.Project, p.Scope(), o.ID),
+					Hint: "Corrige project en la excepción, o quítala.",
+				})
+			}
+		}
+	}
+	return diags
 }
 
 func (st *state) org(id string) (organization.Organization, bool) {

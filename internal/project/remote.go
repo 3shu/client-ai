@@ -67,11 +67,12 @@ func isSCPLike(s string) bool {
 
 // MatchRemote reports whether a normalized remote matches an organization
 // pattern such as github.com/acme/*. A trailing /* matches anything below,
-// subgroups included; other wildcards follow path.Match.
+// subgroups included; other wildcards follow path.Match. Case is ignored:
+// GitHub and GitLab accept any, and missing a match would let an
+// organization repository pass as personal.
 func MatchRemote(pattern, remote string) bool {
 	pattern = strings.ToLower(pattern)
-	host, rest, _ := strings.Cut(remote, "/")
-	remote = strings.ToLower(host) + "/" + rest
+	remote = strings.ToLower(remote)
 	if prefix, ok := strings.CutSuffix(pattern, "/*"); ok {
 		if strings.HasPrefix(remote, prefix+"/") {
 			return true

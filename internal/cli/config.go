@@ -1,8 +1,10 @@
 package cli
 
 import (
+	"context"
 	"fmt"
 	"io"
+	"os"
 	"sort"
 
 	"github.com/spf13/cobra"
@@ -15,7 +17,7 @@ import (
 func newConfigCmd(d Deps) *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "config",
-		Short: "Comprueba la configuración de ~/.client-ai",
+		Short: "Comprueba y explica la configuración de ~/.client-ai",
 		Args:  cobra.NoArgs,
 		RunE:  func(cmd *cobra.Command, _ []string) error { return cmd.Help() },
 	}
@@ -37,7 +39,53 @@ problemas a la vez. Termina con un código distinto de cero si hay algún error.
 			}
 			return nil
 		},
-	})
+	}, newConfigShowCmd(d))
+	return cmd
+}
+
+func newConfigShowCmd(d Deps) *cobra.Command {
+	var key string
+	cmd := &cobra.Command{
+		Use:   "show [proyecto]",
+		Short: "Muestra la política efectiva de un proyecto y el origen de cada valor",
+		Long: `Combina el producto, el perfil, la organización y el proyecto, y muestra cada valor efectivo
+con su origen, las convenciones, los avisos y el hash. Sin <proyecto> usa el repositorio de la
+carpeta actual. Solo lee. Termina con un código distinto de cero si un error impide resolver
+la política.`,
+		Example: `  client-ai config show
+  client-ai config show my-app --key model`,
+		Args: cobra.MaximumNArgs(1),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			st, err := loadState(d)
+			if err != nil {
+				return err
+			}
+			id, dir := "", ""
+			if len(args) == 1 {
+				id = args[0]
+			} else if dir, err = os.Getwd(); err != nil {
+				return fmt.Errorf("no se pudo leer la carpeta actual; indica el proyecto por su id: %w", err)
+			}
+			ctx := cmd.Context()
+			if ctx == nil {
+				ctx = context.Background()
+			}
+			p, eff, diags, err := loadEffective(ctx, d, st, id, dir, nil)
+			if err != nil {
+				return err
+			}
+			if eff == nil {
+				fmt.Fprint(cmd.ErrOrStderr(), diags.Format(st.home))
+				return errReported
+			}
+			if key != "" {
+				return explainKey(cmd.OutOrStdout(), eff, key)
+			}
+			printEffective(cmd.OutOrStdout(), st, p, eff, diags)
+			return nil
+		},
+	}
+	cmd.Flags().StringVar(&key, "key", "", "explica solo una clave, por ejemplo model o limits.max_parallel_agents")
 	return cmd
 }
 

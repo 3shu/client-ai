@@ -47,6 +47,7 @@ func TestMatchRemote(t *testing.T) {
 		{"github.com/acme/*", "github.com/acme/x", true},
 		{"github.com/acme/*", "github.com/acme/group/x", true},
 		{"github.com/acme/*", "GitHub.com/acme/x", true},
+		{"github.com/Acme/*", "github.com/ACME/x", true},
 		{"github.com/acme/*", "github.com/acme-labs/x", false},
 		{"github.com/acme/*", "github.com/other/x", false},
 		{"github.com/acme/x", "github.com/acme/x", true},

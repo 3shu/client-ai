@@ -197,7 +197,7 @@ func (v *validator) value(def Key, full string, n *yaml.Node) {
 		if !isString(n) || strings.TrimSpace(n.Value) == "" {
 			v.add(core.CodeInvalidValue, n, fmt.Sprintf("Valor no admitido en %s: %s", full, show(n)), hint)
 		}
-	case KindEnumList, KindTextList:
+	case KindEnumList, KindTextList, KindHostList:
 		if n.Kind != yaml.SequenceNode {
 			v.add(core.CodeInvalidValue, n, full+" debe ser una lista.", hint)
 			return
@@ -206,6 +206,9 @@ func (v *validator) value(def Key, full string, n *yaml.Node) {
 			ok := isString(item) && strings.TrimSpace(item.Value) != ""
 			if ok && def.Kind == KindEnumList {
 				ok = contains(def.Values, item.Value)
+			}
+			if ok && def.Kind == KindHostList {
+				ok = hostRe.MatchString(item.Value)
 			}
 			if !ok {
 				v.add(core.CodeInvalidValue, item, fmt.Sprintf("Elemento no admitido en %s: %s", full, show(item)), hint)
@@ -300,6 +303,8 @@ func acceptedHint(def Key) string {
 		return "Una lista con valores de: " + strings.Join(def.Values, ", ") + "."
 	case KindTextList:
 		return "Una lista de textos no vacíos, por ejemplo [a, b]."
+	case KindHostList:
+		return "Un host exacto o *.dominio, sin protocolo, puerto ni ruta, por ejemplo [github.com, \"*.npmjs.org\"]."
 	}
 	return ""
 }

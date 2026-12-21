@@ -18,25 +18,13 @@ import (
 	"github.com/3shu/client-ai/internal/policy"
 )
 
-// Exception widens a corporate limit for one project until a date
-// (docs/politicas.md, "Excepciones corporativas"). Week 1 checks its
-// structure; applying it is week 3.
-type Exception struct {
-	Project    string
-	Key        string // policy path, e.g. models.allowed
-	Value      *yaml.Node
-	Reason     string
-	ApprovedBy string
-	Expires    time.Time // last valid day, local time
-}
-
 // Organization is one loaded organization layer.
 type Organization struct {
 	ID         string
 	Name       string
 	Remotes    []string // normalized patterns, e.g. github.com/acme/*
 	Dir        string
-	Exceptions []Exception
+	Exceptions []policy.Exception
 	// Files holds the parsed top-level mapping of each file present,
 	// keyed by "policy", "security", "models" or "workflows".
 	Files map[string]*yaml.Node
@@ -120,7 +108,8 @@ func Load(paths core.Paths, id string) (*Organization, core.Diagnostics) {
 
 	for _, name := range core.OrganizationFiles {
 		file := filepath.Join(dir, name+".yaml")
-		if _, err := os.Stat(file); errors.Is(err, fs.ErrNotExist) {
+		// Lstat: a broken link is an error, not an absent policy.
+		if _, err := os.Lstat(file); errors.Is(err, fs.ErrNotExist) {
 			if name == "policy" {
 				l.diags = append(l.diags, core.Diagnostic{
 					Code: core.CodeMissingField, File: file,
@@ -366,8 +355,8 @@ func (l *loader) exceptions(file string, n *yaml.Node) {
 	}
 }
 
-func (l *loader) exception(file, full string, n *yaml.Node) (Exception, bool) {
-	var ex Exception
+func (l *loader) exception(file, full string, n *yaml.Node) (policy.Exception, bool) {
+	ex := policy.Exception{File: file}
 	ok := true
 	fields := map[string]*yaml.Node{}
 	for i := 0; i+1 < len(n.Content); i += 2 {

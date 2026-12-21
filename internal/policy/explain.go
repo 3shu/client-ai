@@ -1,0 +1,86 @@
+package policy
+
+import (
+	"fmt"
+	"path/filepath"
+	"strings"
+	"unicode/utf8"
+)
+
+// Show renders a value for the user.
+func Show(v any) string {
+	if list, ok := v.([]string); ok {
+		if len(list) == 0 {
+			return "ninguno"
+		}
+		return strings.Join(list, ", ")
+	}
+	return fmt.Sprint(v)
+}
+
+// Source says where a value comes from: a path relative to ~/.client-ai,
+// or the product.
+func (e *Effective) Source(v Value) string {
+	s := source(e.root, v)
+	if v.Note != "" {
+		s += " (" + v.Note + ")"
+	}
+	return s
+}
+
+func source(root string, v Value) string {
+	if v.Layer == LayerProduct {
+		return "valor inicial del producto"
+	}
+	if rel, err := filepath.Rel(root, v.File); err == nil && filepath.IsLocal(rel) {
+		return filepath.ToSlash(rel)
+	}
+	return v.File
+}
+
+type row struct {
+	label string
+	value Value
+}
+
+// Explain renders why a key has its value, as in docs/politicas.md,
+// "Explicación que ve el usuario".
+func (e *Effective) Explain(r Resolved) string {
+	name, origin := r.Key.full(), "Origen:"
+	if r.Key.Block == BlockPreferences {
+		origin = "Pedido:"
+		if r.Key.Path == "model" {
+			name = "Modelo"
+		}
+	}
+	var b strings.Builder
+	fmt.Fprintf(&b, "%s: %s\n\n", name, Show(r.Value))
+
+	var rows, limits []row
+	for _, v := range r.Origins {
+		rows = append(rows, row{origin, v})
+	}
+	for _, v := range r.Discarded {
+		rows = append(rows, row{"Descartado:", v})
+	}
+	for _, v := range r.Limits {
+		limits = append(limits, row{"Límite:", v})
+	}
+	e.rows(&b, rows)
+	e.rows(&b, limits)
+	if r.Adjustment != "" {
+		fmt.Fprintf(&b, "  %-12s%s\n", "Ajuste:", r.Adjustment)
+	}
+	return b.String()
+}
+
+// rows prints a group with its sources aligned.
+func (e *Effective) rows(b *strings.Builder, rows []row) {
+	width := 0
+	for _, r := range rows {
+		width = max(width, utf8.RuneCountInString(Show(r.value.Data)))
+	}
+	for _, r := range rows {
+		fmt.Fprintf(b, "  %-12s%-*s%s\n", r.label, width+4, Show(r.value.Data), e.Source(r.value))
+	}
+}

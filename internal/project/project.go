@@ -63,6 +63,10 @@ type Registry struct {
 	paths    core.Paths
 	orgIDs   []string
 	projects []Project // sorted by id
+	diags    core.Diagnostics
+	// duplicates holds the CFG-005 of each path that two projects use, by
+	// platform.PathKey: only the first one is in projects.
+	duplicates map[string]core.Diagnostic
 }
 
 // LoadRegistry loads every projects/*.yaml. orgIDs are the registered
@@ -70,16 +74,23 @@ type Registry struct {
 // projects with errors in policy blocks are kept, so commands can still
 // list them, but the diagnostics must stop a session.
 func LoadRegistry(paths core.Paths, orgIDs []string) (*Registry, core.Diagnostics) {
-	r := &Registry{paths: paths, orgIDs: orgIDs}
+	r := &Registry{paths: paths, orgIDs: orgIDs, duplicates: map[string]core.Diagnostic{}}
+	r.load()
+	return r, r.diags
+}
+
+func (r *Registry) load() {
+	paths, orgIDs := r.paths, r.orgIDs
 	entries, err := os.ReadDir(paths.ProjectsDir())
 	if errors.Is(err, fs.ErrNotExist) {
-		return r, nil
+		return
 	}
 	if err != nil {
-		return r, core.Diagnostics{{
+		r.diags = core.Diagnostics{{
 			Code: core.CodeUnreadable, File: paths.ProjectsDir(),
 			Msg: "No se puede leer la carpeta de proyectos: " + err.Error(), Hint: "Comprueba sus permisos.",
 		}}
+		return
 	}
 	var diags core.Diagnostics
 	type loaded struct {
@@ -128,12 +139,14 @@ func LoadRegistry(paths core.Paths, orgIDs []string) (*Registry, core.Diagnostic
 	for _, x := range all {
 		key := platform.PathKey(x.p.Path)
 		if prev, dup := byPath[key]; dup {
-			diags = append(diags, core.Diagnostic{
+			d := core.Diagnostic{
 				Code: core.CodeDuplicate, File: x.p.File, Line: x.pathNode.Line, Col: x.pathNode.Column,
 				Msg: fmt.Sprintf("Los proyectos %s y %s usan la misma ruta: %s", prev.p.ID, x.p.ID, x.p.Path),
 				Hint: fmt.Sprintf("Ya está en %s:%d. Cada repositorio se registra una sola vez.",
 					displayFile(prev.p.File), prev.pathNode.Line),
-			})
+			}
+			r.duplicates[key] = d
+			diags = append(diags, d)
 			continue
 		}
 		byPath[key] = x
@@ -156,7 +169,7 @@ func LoadRegistry(paths core.Paths, orgIDs []string) (*Registry, core.Diagnostic
 		r.projects = append(r.projects, x.p)
 	}
 	sort.Slice(r.projects, func(i, j int) bool { return r.projects[i].ID < r.projects[j].ID })
-	return r, diags
+	r.diags = diags
 }
 
 // List returns the projects sorted by id.

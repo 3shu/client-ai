@@ -13,12 +13,17 @@ import (
 
 var profileTopKeys = []string{"schema_version", BlockPreferences, BlockPolicy, BlockConventions}
 
-// ValidateProfile checks one profiles/<scope>.yaml: the layer-2 blocks and
-// nothing else. Merging is week 3.
-func ValidateProfile(file string) core.Diagnostics {
+// LoadProfile reads one profiles/<scope>.yaml: the layer-2 blocks and
+// nothing else. A missing file is an empty layer. The values can only be
+// used when the diagnostics have no errors.
+func LoadProfile(file string) (*Values, core.Diagnostics) {
+	values := NewValues(LayerProfile)
+	if _, err := os.Lstat(file); errors.Is(err, fs.ErrNotExist) {
+		return values, nil
+	}
 	root, diags := core.LoadYAML(file)
 	if root == nil {
-		return diags
+		return values, diags
 	}
 	scope := Scope{Layer: LayerProfile}
 	for i := 0; i+1 < len(root.Content); i += 2 {
@@ -36,7 +41,10 @@ func ValidateProfile(file string) core.Diagnostics {
 				Msg: "Clave desconocida: " + k.Value, Hint: hint})
 		}
 	}
-	return diags
+	if !diags.HasErrors() {
+		values.Add(file, root)
+	}
+	return values, diags
 }
 
 // ValidateProfiles checks every file in profiles/. A missing folder means
@@ -65,7 +73,8 @@ func ValidateProfiles(paths core.Paths) core.Diagnostics {
 				Hint: "Cada perfil es profiles/<ámbito>.yaml: personal.yaml o <organización>.yaml."})
 			continue
 		}
-		diags = append(diags, ValidateProfile(file)...)
+		_, d := LoadProfile(file)
+		diags = append(diags, d...)
 	}
 	return diags
 }

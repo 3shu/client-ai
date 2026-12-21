@@ -1,6 +1,6 @@
 // Package policy holds the reference schema of the policy and preferences
 // blocks (docs/politicas.md, "Reglas de fusión por clave") and validates
-// them. Merging the layers arrives in week 3.
+// them. Resolve merges the five layers into the effective policy.
 package policy
 
 import (
@@ -53,9 +53,10 @@ const (
 	KindText                 // non-empty string
 	KindEnumList             // list of Values
 	KindTextList             // list of non-empty strings
+	KindHostList             // list of hosts: exact names or *.domain
 )
 
-// Merge is how week 3 combines a key across layers.
+// Merge is how a key is combined across layers.
 type Merge int
 
 const (
@@ -116,7 +117,7 @@ var schema = func() []Key {
 		policyKey("permissions.infrastructure", KindEnum, permission, MergeStrictest, "ask"),
 		policyKey("permissions.production", KindEnum, permission, MergeStrictest, "deny"),
 		policyKey("commands.deny", KindTextList, nil, MergeUnion, []string{}),
-		policyKey("network.allowed_hosts", KindTextList, nil, MergeIntersection, []string{}),
+		policyKey("network.allowed_hosts", KindHostList, nil, MergeIntersection, []string{}),
 		policyKey("mcp.allowed_servers", KindTextList, nil, MergeIntersection, []string{}),
 		policyKey("quality.tests_required", KindBool, nil, MergeTrueWins, false),
 		policyKey("quality.review_minimum", KindEnum, reviewLevel, MergeMax, "low"),
