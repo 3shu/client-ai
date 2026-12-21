@@ -91,13 +91,13 @@ Cada tarea empieza por sus pruebas y termina con `gofmt -l .`, `go vet ./...` y 
 | 8 | Identificación: `ID-201`, `ID-202`, `ID-203` y worktrees | Repositorios Git temporales: una prueba por fila de la tabla y por caso de la sección anterior | S |
 | 9 | `config show` | Con HOME temporal: por carpeta, por id y con `--key`; un error en otro proyecto no lo detiene; no escribe ningún archivo | S |
 | 10 | Casos de `politicas.md` §«Conflictos resueltos», de extremo a extremo | Los YAML del documento, copiados tal cual, con fecha fija del 21 de diciembre de 2026; `project-b` también el 1 de abril de 2027 | S |
-| 11 | Cierre | CI en verde en los tres tras el push de Mario; con su permiso, `config show` real en esta Mac, sin cambios en `~/.client-ai`, `~/.claude` ni `~/.claude-sdc` | Falta la CI |
+| 11 | Cierre | CI en verde en los tres tras el push de Mario; con su permiso, `config show` real en esta Mac, sin cambios en `~/.client-ai`, `~/.claude` ni `~/.claude-sdc` | S |
 
 El aislamiento se prueba en las tareas 8 y 10: un proyecto personal nunca carga `profiles/<organización>.yaml` ni `organizations/`, y uno de la organización nunca carga `profiles/personal.yaml`. La única lectura cruzada es la de los patrones de remote, necesaria para `ID-203`.
 
 ## Cómo quedó (21 de diciembre de 2026)
 
-Las tareas 0 a 10 están terminadas. La 11 espera el push de Mario para comprobar la CI en los tres sistemas. En macOS pasa toda la suite; Linux y Windows solo se comprobaron con `go vet` cruzado.
+Semana cerrada el 21 de diciembre de 2026. La CI (ejecución 3, commit `a40b8d2`) pasó en verde: pruebas en macOS, Linux y Windows, y compilación de los seis binarios.
 
 - **`config show` real en esta Mac:** no hay proyectos registrados, así que solo se comprobó `ID-202`. `~/.client-ai` y los archivos de configuración de las dos instancias no cambiaron.
 - **Casos del documento:** la prueba extrae los YAML de `docs/politicas.md` en vez de copiarlos. Si el documento cambia, la prueba lo usa tal como quede.

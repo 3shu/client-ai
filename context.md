@@ -1,6 +1,6 @@
 # Contexto de client-ai
 
-Actualizado el 21 de diciembre de 2026 (semana 3 en curso).
+Actualizado el 21 de diciembre de 2026 (cierre de la semana 3).
 
 ## Qué se construye
 
@@ -8,7 +8,7 @@ Un desarrollador ejecuta `client-ai start` dentro de un repositorio. La herramie
 
 - **Carpeta del proyecto:** `/Users/3shumac/Documents/apps/go/client-ai`
 - **Desarrollo:** macOS. El producto también debe funcionar en Linux y Windows.
-- **Estado:** semana 1 cerrada el 21 de diciembre de 2026 (`docs/plan-semana-1.md`). Semana 2 cerrada el mismo día (`docs/plan-semana-2.md`), con la CI en verde en macOS, Linux y Windows. Semana 3 con el código terminado (`docs/plan-semana-3.md`); falta la CI en los tres sistemas.
+- **Estado:** semana 1 cerrada el 21 de diciembre de 2026 (`docs/plan-semana-1.md`). Semana 2 cerrada el mismo día (`docs/plan-semana-2.md`), con la CI en verde en macOS, Linux y Windows. Semana 3 cerrada el mismo día (`docs/plan-semana-3.md`), también con la CI en verde. Siguiente: plan de la semana 4.
 
 ## Las dos instancias de Claude Code
 
