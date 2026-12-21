@@ -1,0 +1,111 @@
+// Package cli wires the client-ai commands. It holds no business logic:
+// each command delegates to the internal package that owns the behavior.
+package cli
+
+import (
+	"errors"
+	"fmt"
+	"io"
+	"os"
+	"runtime/debug"
+
+	"github.com/spf13/cobra"
+
+	"github.com/3shu/client-ai/internal/claude"
+	"github.com/3shu/client-ai/internal/core"
+	"github.com/3shu/client-ai/internal/project"
+)
+
+// version is set at build time with -ldflags "-X github.com/3shu/client-ai/internal/cli.version=...".
+var version string
+
+// Version reports the build version: the ldflags value, else the module
+// version recorded by `go install`, else "dev".
+func Version() string {
+	if version != "" {
+		return version
+	}
+	if info, ok := debug.ReadBuildInfo(); ok && info.Main.Version != "" && info.Main.Version != "(devel)" {
+		return info.Main.Version
+	}
+	return "dev"
+}
+
+// Deps are the collaborators the commands use. Tests replace them.
+type Deps struct {
+	Out io.Writer
+	Err io.Writer
+	// In is read only when Interactive is true, to ask for missing values.
+	In          io.Reader
+	Interactive bool
+	// Paths returns the layout of ~/.client-ai; nil means core.DefaultPaths.
+	Paths func() (core.Paths, error)
+	// Git answers questions about repositories; nil means project.ExecGit.
+	Git project.Git
+	// Prober checks Claude Code instances; nil means claude.ExecProber.
+	Prober claude.Prober
+}
+
+func (d Deps) git() project.Git {
+	if d.Git != nil {
+		return d.Git
+	}
+	return project.ExecGit{}
+}
+
+func (d Deps) prober() claude.Prober {
+	if d.Prober != nil {
+		return d.Prober
+	}
+	return claude.ExecProber{}
+}
+
+func (d Deps) paths() (core.Paths, error) {
+	if d.Paths != nil {
+		return d.Paths()
+	}
+	return core.DefaultPaths()
+}
+
+// NewRootCmd builds the command tree.
+func NewRootCmd(d Deps) *cobra.Command {
+	root := &cobra.Command{
+		Use:           "client-ai",
+		Short:         "Prepara, limita y registra sesiones de Claude Code",
+		Long:          "client-ai prepara, limita y registra sesiones de Claude Code sobre varios repositorios.",
+		Version:       Version(),
+		SilenceUsage:  true,
+		SilenceErrors: true,
+		Args:          cobra.NoArgs,
+		RunE: func(cmd *cobra.Command, _ []string) error {
+			return cmd.Help()
+		},
+	}
+	root.SetOut(d.Out)
+	root.SetErr(d.Err)
+	root.AddCommand(newInitCmd(d), newProjectCmd(d), newConfigCmd(d), newDoctorCmd(d))
+	return root
+}
+
+// Execute runs the CLI with the process arguments and returns the exit code.
+func Execute() int {
+	return run(Deps{Out: os.Stdout, Err: os.Stderr, In: os.Stdin, Interactive: isTerminal(os.Stdin)}, os.Args[1:])
+}
+
+// isTerminal reports whether f is an interactive terminal.
+func isTerminal(f *os.File) bool {
+	info, err := f.Stat()
+	return err == nil && info.Mode()&os.ModeCharDevice != 0
+}
+
+func run(d Deps, args []string) int {
+	root := NewRootCmd(d)
+	root.SetArgs(args)
+	if err := root.Execute(); err != nil {
+		if !errors.Is(err, errReported) {
+			fmt.Fprintf(d.Err, "Error: %v\n", err)
+		}
+		return 1
+	}
+	return 0
+}

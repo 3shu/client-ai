@@ -1,0 +1,539 @@
+// Package project holds the schema of projects/<id>.yaml and the project
+// registry. The YAML files are the source of truth; SQLite keeps a copy.
+package project
+
+import (
+	"errors"
+	"fmt"
+	"io/fs"
+	"os"
+	"path/filepath"
+	"sort"
+	"strings"
+
+	"go.yaml.in/yaml/v3"
+
+	"github.com/3shu/client-ai/internal/core"
+	"github.com/3shu/client-ai/internal/platform"
+	"github.com/3shu/client-ai/internal/policy"
+)
+
+// Project is one registered repository.
+type Project struct {
+	ID   string
+	Path string // absolute, with ~ expanded
+	// Organization is the organization id; empty means personal.
+	Organization  string
+	RepositoryURL string // as written
+	Remote        string // RepositoryURL normalized; empty if absent
+	Artifacts     string // repository (default) or local
+	Type          string
+	Language      string
+	Database      string
+	DefaultBranch string
+	Risk          string
+	DependsOn     []string
+	TestCommand   string
+
+	File string
+	Root *yaml.Node // the parsed file, for the policy resolver
+}
+
+// Personal reports whether the project belongs to the personal scope.
+func (p Project) Personal() bool { return p.Organization == "" }
+
+// Scope returns "personal" or the organization id.
+func (p Project) Scope() string {
+	if p.Personal() {
+		return core.PersonalScope
+	}
+	return p.Organization
+}
+
+var (
+	topKeys     = []string{"schema_version", "project", "policy", "preferences", "conventions"}
+	projectKeys = []string{"id", "path", "organization", "repository_url", "artifacts",
+		"type", "language", "database", "default_branch", "risk", "depends_on", "test_command"}
+	artifactValues = []string{"repository", "local"}
+	riskValues     = []string{"low", "medium", "high"}
+)
+
+// Registry is the set of projects under projects/.
+type Registry struct {
+	paths    core.Paths
+	orgIDs   []string
+	projects []Project // sorted by id
+}
+
+// LoadRegistry loads every projects/*.yaml. orgIDs are the registered
+// organizations, for POL-101. Invalid files are reported and left out;
+// projects with errors in policy blocks are kept, so commands can still
+// list them, but the diagnostics must stop a session.
+func LoadRegistry(paths core.Paths, orgIDs []string) (*Registry, core.Diagnostics) {
+	r := &Registry{paths: paths, orgIDs: orgIDs}
+	entries, err := os.ReadDir(paths.ProjectsDir())
+	if errors.Is(err, fs.ErrNotExist) {
+		return r, nil
+	}
+	if err != nil {
+		return r, core.Diagnostics{{
+			Code: core.CodeUnreadable, File: paths.ProjectsDir(),
+			Msg: "No se puede leer la carpeta de proyectos: " + err.Error(), Hint: "Comprueba sus permisos.",
+		}}
+	}
+	var diags core.Diagnostics
+	type loaded struct {
+		p        Project
+		pathNode *yaml.Node
+		depNodes map[string]*yaml.Node
+	}
+	var all []loaded
+	for _, e := range entries {
+		name := e.Name()
+		file := filepath.Join(paths.ProjectsDir(), name)
+		if strings.HasPrefix(name, ".") {
+			continue
+		}
+		id, isYAML := strings.CutSuffix(name, ".yaml")
+		if e.IsDir() || !isYAML {
+			diags = append(diags, core.Diagnostic{
+				Code: core.CodeWrongPlace, File: file,
+				Msg:  "Archivo no esperado en projects/: " + name,
+				Hint: "Cada proyecto es un archivo projects/<id>.yaml.",
+			})
+			continue
+		}
+		if err := core.ValidateID(id); err != nil {
+			diags = append(diags, core.Diagnostic{
+				Code: core.CodeInvalidValue, File: file,
+				Msg:  "Nombre de archivo de proyecto no válido: " + name,
+				Hint: "El nombre es el identificador: minúsculas, números y guiones, por ejemplo my-app.yaml.",
+			})
+			continue
+		}
+		l := &fileLoader{file: file, id: id, orgIDs: orgIDs, depNodes: map[string]*yaml.Node{}}
+		p, ok := l.load()
+		diags = append(diags, l.diags...)
+		if ok {
+			all = append(all, loaded{p, l.pathNode, l.depNodes})
+		}
+	}
+
+	// Cross-file rules: unique paths and dependencies in the same scope.
+	byPath := map[string]loaded{}
+	byID := map[string]Project{}
+	for _, x := range all {
+		byID[x.p.ID] = x.p
+	}
+	for _, x := range all {
+		key := canonical(x.p.Path)
+		if prev, dup := byPath[key]; dup {
+			diags = append(diags, core.Diagnostic{
+				Code: core.CodeDuplicate, File: x.p.File, Line: x.pathNode.Line, Col: x.pathNode.Column,
+				Msg: fmt.Sprintf("Los proyectos %s y %s usan la misma ruta: %s", prev.p.ID, x.p.ID, x.p.Path),
+				Hint: fmt.Sprintf("Ya está en %s:%d. Cada repositorio se registra una sola vez.",
+					displayFile(prev.p.File), prev.pathNode.Line),
+			})
+			continue
+		}
+		byPath[key] = x
+		for _, dep := range x.p.DependsOn {
+			n := x.depNodes[dep]
+			other, found := byID[dep]
+			switch {
+			case dep == x.p.ID:
+				diags = append(diags, core.Diagnostic{Code: core.CodeInvalidValue, File: x.p.File, Line: n.Line, Col: n.Column,
+					Msg: "project.depends_on: el proyecto depende de sí mismo.", Hint: "Quita " + dep + " de la lista."})
+			case !found:
+				diags = append(diags, core.Diagnostic{Code: core.CodeInvalidValue, File: x.p.File, Line: n.Line, Col: n.Column,
+					Msg: "project.depends_on: el proyecto " + dep + " no está registrado.", Hint: "Regístralo con client-ai project add o quítalo de la lista."})
+			case other.Scope() != x.p.Scope():
+				diags = append(diags, core.Diagnostic{Code: core.CodeInvalidValue, File: x.p.File, Line: n.Line, Col: n.Column,
+					Msg:  fmt.Sprintf("project.depends_on: %s pertenece a %s y %s a %s.", dep, other.Scope(), x.p.ID, x.p.Scope()),
+					Hint: "Solo se puede depender de proyectos del mismo ámbito."})
+			}
+		}
+		r.projects = append(r.projects, x.p)
+	}
+	sort.Slice(r.projects, func(i, j int) bool { return r.projects[i].ID < r.projects[j].ID })
+	return r, diags
+}
+
+// List returns the projects sorted by id.
+func (r *Registry) List() []Project { return append([]Project(nil), r.projects...) }
+
+// Get returns the project with id.
+func (r *Registry) Get(id string) (Project, bool) {
+	for _, p := range r.projects {
+		if p.ID == id {
+			return p, true
+		}
+	}
+	return Project{}, false
+}
+
+// FindByPath returns the project registered at dir.
+func (r *Registry) FindByPath(dir string) (Project, bool) {
+	key := canonical(dir)
+	for _, p := range r.projects {
+		if canonical(p.Path) == key {
+			return p, true
+		}
+	}
+	return Project{}, false
+}
+
+func canonical(p string) string {
+	if r, err := filepath.EvalSymlinks(p); err == nil {
+		return filepath.Clean(r)
+	}
+	return filepath.Clean(p)
+}
+
+func displayFile(file string) string {
+	if home, err := platform.HomeDir(); err == nil {
+		return core.Diagnostic{File: file}.Location(home)
+	}
+	return file
+}
+
+// ExpandPath turns ~ or ~/x into an absolute path under the home directory.
+func ExpandPath(p string) (string, error) {
+	if p == "~" || strings.HasPrefix(p, "~/") || strings.HasPrefix(p, `~\`) {
+		home, err := platform.HomeDir()
+		if err != nil {
+			return "", err
+		}
+		return filepath.Join(home, p[1:]), nil
+	}
+	if strings.HasPrefix(p, "~") {
+		return "", errors.New("~user paths are not supported; write the full path")
+	}
+	if !filepath.IsAbs(p) {
+		return "", errors.New("the path is not absolute")
+	}
+	return filepath.Clean(p), nil
+}
+
+type fileLoader struct {
+	file     string
+	id       string
+	orgIDs   []string
+	diags    core.Diagnostics
+	pathNode *yaml.Node
+	depNodes map[string]*yaml.Node
+}
+
+func (l *fileLoader) add(code string, n *yaml.Node, msg, hint string) {
+	d := core.Diagnostic{Code: code, File: l.file, Msg: msg, Hint: hint}
+	if n != nil {
+		d.Line, d.Col = n.Line, n.Column
+	}
+	l.diags = append(l.diags, d)
+}
+
+func (l *fileLoader) unknown(k *yaml.Node, full string, valid []string) {
+	hint := "Claves válidas: " + strings.Join(valid, ", ") + "."
+	if s := core.Suggest(k.Value, valid); s != "" {
+		hint = fmt.Sprintf("¿Quisiste decir %s?", s)
+	}
+	l.add(core.CodeUnknownKey, k, "Clave desconocida: "+full, hint)
+}
+
+func isNull(n *yaml.Node) bool { return n.Kind == yaml.ScalarNode && n.Tag == "!!null" }
+
+func isText(n *yaml.Node) bool {
+	return n.Kind == yaml.ScalarNode && n.Tag == "!!str" && strings.TrimSpace(n.Value) != ""
+}
+
+// load returns the project and whether it is usable (identity complete).
+func (l *fileLoader) load() (Project, bool) {
+	root, diags := core.LoadYAML(l.file)
+	l.diags = append(l.diags, diags...)
+	if root == nil {
+		return Project{}, false
+	}
+	p := Project{File: l.file, Root: root, Artifacts: "repository"}
+	scope := policy.Scope{Layer: policy.LayerProject}
+	identityOK := false
+	hasProject := false
+	for i := 0; i+1 < len(root.Content); i += 2 {
+		k, v := root.Content[i], root.Content[i+1]
+		switch {
+		case k.Value == "schema_version":
+		case k.Value == "project":
+			hasProject = true
+			identityOK = l.project(&p, v)
+		case policy.IsBlock(k.Value):
+			l.diags = append(l.diags, policy.ValidateBlock(l.file, scope, k, v)...)
+		default:
+			l.unknown(k, k.Value, topKeys)
+		}
+	}
+	if !hasProject {
+		l.add(core.CodeMissingField, root, "Falta el bloque project.", "Registra el repositorio con client-ai project add.")
+	}
+	return p, identityOK
+}
+
+// project parses the project block; it returns false if id, path or
+// organization are missing or invalid.
+func (l *fileLoader) project(p *Project, n *yaml.Node) bool {
+	if isNull(n) || n.Kind != yaml.MappingNode {
+		l.add(core.CodeInvalidValue, n, "project debe ser un mapa de claves.", "Escribe sus claves debajo, con sangría.")
+		return false
+	}
+	ok := true
+	seen := map[string]bool{}
+	text := func(full string, v *yaml.Node, dst *string) {
+		if !isText(v) {
+			l.add(core.CodeInvalidValue, v, full+" debe ser un texto no vacío.", "Quita la clave si no la usas.")
+			return
+		}
+		*dst = v.Value
+	}
+	enum := func(full string, v *yaml.Node, values []string, dst *string) {
+		if !isText(v) || !contains(values, v.Value) {
+			l.add(core.CodeInvalidValue, v, "Valor no admitido en "+full+".", "Valores aceptados: "+strings.Join(values, ", ")+".")
+			return
+		}
+		*dst = v.Value
+	}
+	for i := 0; i+1 < len(n.Content); i += 2 {
+		k, v := n.Content[i], n.Content[i+1]
+		full := "project." + k.Value
+		seen[k.Value] = true
+		switch k.Value {
+		case "id":
+			switch {
+			case !isText(v):
+				l.add(core.CodeInvalidValue, v, "project.id debe ser un texto.", "Usa el nombre del archivo: "+l.id+".")
+				ok = false
+			case v.Value != l.id:
+				l.add(core.CodeInvalidValue, v, fmt.Sprintf("project.id es %s, pero el archivo se llama %s.yaml.", v.Value, l.id),
+					"El identificador debe ser igual al nombre del archivo. Cambia uno de los dos.")
+				ok = false
+			default:
+				p.ID = v.Value
+			}
+		case "path":
+			l.pathNode = v
+			if !l.path(p, v) {
+				ok = false
+			}
+		case "organization":
+			switch {
+			case isNull(v):
+				p.Organization = ""
+			case !isText(v):
+				l.add(core.CodeInvalidValue, v, "project.organization debe ser un identificador o null.", "Usa null para un proyecto personal.")
+				ok = false
+			case v.Value == core.PersonalScope:
+				l.add(core.CodeInvalidValue, v, "project.organization no puede ser personal.", "Usa organization: null para un proyecto personal.")
+				ok = false
+			case !contains(l.orgIDs, v.Value):
+				registered := "ninguna"
+				if len(l.orgIDs) > 0 {
+					registered = strings.Join(l.orgIDs, ", ")
+				}
+				l.add(core.CodeUnknownOrganization, v, "La organización "+v.Value+" no existe.", "Organizaciones registradas: "+registered+".")
+				ok = false
+			default:
+				p.Organization = v.Value
+			}
+		case "repository_url":
+			if !isText(v) {
+				l.add(core.CodeInvalidValue, v, "project.repository_url debe ser un texto.", "Por ejemplo, git@github.com:acme/my-app.git.")
+				continue
+			}
+			norm, err := NormalizeRemote(v.Value)
+			if err != nil {
+				l.add(core.CodeInvalidValue, v, "project.repository_url no es un remote válido: "+err.Error(),
+					"Usa la URL de `git remote get-url origin`, por ejemplo git@github.com:acme/my-app.git.")
+				continue
+			}
+			p.RepositoryURL, p.Remote = v.Value, norm
+		case "artifacts":
+			enum(full, v, artifactValues, &p.Artifacts)
+		case "risk":
+			enum(full, v, riskValues, &p.Risk)
+		case "type":
+			text(full, v, &p.Type)
+		case "language":
+			text(full, v, &p.Language)
+		case "database":
+			text(full, v, &p.Database)
+		case "default_branch":
+			text(full, v, &p.DefaultBranch)
+		case "test_command":
+			text(full, v, &p.TestCommand)
+		case "depends_on":
+			if v.Kind != yaml.SequenceNode {
+				l.add(core.CodeInvalidValue, v, "project.depends_on debe ser una lista de proyectos.", "Por ejemplo, depends_on: [project-b].")
+				continue
+			}
+			for _, item := range v.Content {
+				if !isText(item) || core.ValidateID(item.Value) != nil {
+					l.add(core.CodeInvalidValue, item, "project.depends_on contiene un identificador no válido.", "Usa el id de otro proyecto registrado.")
+					continue
+				}
+				p.DependsOn = append(p.DependsOn, item.Value)
+				l.depNodes[item.Value] = item
+			}
+		default:
+			l.unknown(k, full, projectKeys)
+		}
+	}
+	for _, f := range []string{"id", "path", "organization"} {
+		if !seen[f] {
+			hint := map[string]string{
+				"id":           "Añade id: " + l.id + ".",
+				"path":         "Añade la ruta absoluta del repositorio.",
+				"organization": "Añade el identificador de la organización, o null si es personal.",
+			}[f]
+			l.add(core.CodeMissingField, n, "Falta el campo obligatorio project."+f+".", hint)
+			ok = false
+		}
+	}
+	return ok
+}
+
+func (l *fileLoader) path(p *Project, v *yaml.Node) bool {
+	if !isText(v) {
+		l.add(core.CodeInvalidValue, v, "project.path debe ser una ruta.", "Escribe la ruta absoluta del repositorio.")
+		return false
+	}
+	abs, err := ExpandPath(v.Value)
+	if err != nil {
+		l.add(core.CodeInvalidValue, v, "project.path no es válida: "+err.Error(), "Escribe la ruta absoluta del repositorio, o una que empiece por ~/.")
+		return false
+	}
+	info, err := os.Stat(abs)
+	switch {
+	case errors.Is(err, fs.ErrNotExist):
+		l.add(core.CodeInvalidValue, v, "project.path no existe: "+abs, "Corrige la ruta si moviste el repositorio.")
+		return false
+	case err != nil:
+		l.add(core.CodeInvalidValue, v, "No se puede comprobar project.path: "+err.Error(), "Revisa los permisos de la ruta.")
+		return false
+	case !info.IsDir():
+		l.add(core.CodeInvalidValue, v, "project.path no es un directorio: "+abs, "Indica la carpeta raíz del repositorio.")
+		return false
+	}
+	p.Path = abs
+	return true
+}
+
+func contains(list []string, s string) bool {
+	for _, x := range list {
+		if x == s {
+			return true
+		}
+	}
+	return false
+}
+
+// NewProject is what `project add` registers.
+type NewProject struct {
+	ID            string
+	Path          string // absolute
+	Organization  string // empty means personal
+	RepositoryURL string // optional; credentials are stripped before writing
+}
+
+type fileProject struct {
+	ID            string  `yaml:"id"`
+	Path          string  `yaml:"path"`
+	Organization  *string `yaml:"organization"`
+	RepositoryURL string  `yaml:"repository_url,omitempty"`
+}
+
+type fileDoc struct {
+	SchemaVersion int         `yaml:"schema_version"`
+	Project       fileProject `yaml:"project"`
+}
+
+// Add writes projects/<id>.yaml and adds the project to the registry. It
+// never overwrites a file. The caller decides the organization; Add only
+// checks that it exists.
+func (r *Registry) Add(np NewProject) (Project, error) {
+	if err := core.ValidateID(np.ID); err != nil {
+		return Project{}, err
+	}
+	if prev, ok := r.Get(np.ID); ok {
+		return Project{}, fmt.Errorf("%s: ya hay un proyecto con el id %s en %s; elige otro id con --id", core.CodeDuplicate, np.ID, prev.Path)
+	}
+	if !filepath.IsAbs(np.Path) {
+		return Project{}, fmt.Errorf("la ruta %q no es absoluta", np.Path)
+	}
+	info, err := os.Stat(np.Path)
+	if err != nil {
+		return Project{}, fmt.Errorf("no se puede usar %s: %w", np.Path, err)
+	}
+	if !info.IsDir() {
+		return Project{}, fmt.Errorf("%s no es un directorio", np.Path)
+	}
+	if prev, ok := r.FindByPath(np.Path); ok {
+		return Project{}, fmt.Errorf("%s: %s ya está registrado como %s; consulta client-ai project info %s", core.CodeDuplicate, np.Path, prev.ID, prev.ID)
+	}
+	var org *string
+	if np.Organization != "" {
+		if !contains(r.orgIDs, np.Organization) {
+			registered := "ninguna"
+			if len(r.orgIDs) > 0 {
+				registered = strings.Join(r.orgIDs, ", ")
+			}
+			return Project{}, fmt.Errorf("%s: la organización %s no existe; organizaciones registradas: %s", core.CodeUnknownOrganization, np.Organization, registered)
+		}
+		org = &np.Organization
+	}
+	url := ""
+	if np.RepositoryURL != "" {
+		url = StripCredentials(np.RepositoryURL)
+		if _, err := NormalizeRemote(url); err != nil {
+			return Project{}, fmt.Errorf("el remote no es válido: %w", err)
+		}
+	}
+
+	file, err := r.paths.ProjectFile(np.ID)
+	if err != nil {
+		return Project{}, err
+	}
+	var buf strings.Builder
+	enc := yaml.NewEncoder(&buf)
+	enc.SetIndent(2)
+	doc := fileDoc{SchemaVersion: core.SchemaVersion, Project: fileProject{ID: np.ID, Path: filepath.Clean(np.Path), Organization: org, RepositoryURL: url}}
+	if err := enc.Encode(doc); err != nil {
+		return Project{}, fmt.Errorf("no se pudo generar %s: %w", file, err)
+	}
+	if err := enc.Close(); err != nil {
+		return Project{}, fmt.Errorf("no se pudo generar %s: %w", file, err)
+	}
+	if err := os.MkdirAll(r.paths.ProjectsDir(), platform.SecureDirPerm); err != nil {
+		return Project{}, fmt.Errorf("no se pudo crear %s: %w", r.paths.ProjectsDir(), err)
+	}
+	f, err := os.OpenFile(file, os.O_WRONLY|os.O_CREATE|os.O_EXCL, platform.SecureFilePerm)
+	if errors.Is(err, fs.ErrExist) {
+		return Project{}, fmt.Errorf("%s: %s ya existe; no se sobrescribe", core.CodeDuplicate, file)
+	}
+	if err != nil {
+		return Project{}, fmt.Errorf("no se pudo crear %s: %w", file, err)
+	}
+	_, werr := f.WriteString(buf.String())
+	cerr := f.Close()
+	if werr != nil || cerr != nil {
+		os.Remove(file)
+		return Project{}, fmt.Errorf("no se pudo escribir %s: %w", file, errors.Join(werr, cerr))
+	}
+
+	// Read it back with the same rules as any other file.
+	l := &fileLoader{file: file, id: np.ID, orgIDs: r.orgIDs, depNodes: map[string]*yaml.Node{}}
+	p, ok := l.load()
+	if !ok || l.diags.HasErrors() {
+		os.Remove(file)
+		return Project{}, fmt.Errorf("el archivo generado no es válido:\n%w", l.diags)
+	}
+	r.projects = append(r.projects, p)
+	sort.Slice(r.projects, func(i, j int) bool { return r.projects[i].ID < r.projects[j].ID })
+	return p, nil
+}

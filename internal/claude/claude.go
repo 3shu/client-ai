@@ -1,0 +1,109 @@
+// Package claude talks to Claude Code. Week 1 only checks an instance with
+// `claude auth status`; launching sessions arrives in week 4.
+package claude
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"os"
+	"os/exec"
+	"runtime"
+	"strings"
+
+	"github.com/3shu/client-ai/internal/core"
+)
+
+// ConfigDirEnv is the variable that selects a Claude Code instance.
+const ConfigDirEnv = "CLAUDE_CONFIG_DIR"
+
+// AuthStatus is the part of `claude auth status` that client-ai reads.
+type AuthStatus struct {
+	LoggedIn        bool   `json:"loggedIn"`
+	ConfigDirectory string `json:"configDirectory"`
+}
+
+// Prober checks an instance.
+type Prober interface {
+	AuthStatus(ctx context.Context, inst core.ClaudeInstance) (AuthStatus, error)
+}
+
+// ErrExecutableMissing means the instance's executable cannot be run.
+var ErrExecutableMissing = errors.New("Claude Code executable not found")
+
+// InstanceEnv returns base with CLAUDE_CONFIG_DIR set to the instance's
+// directory, or removed when the instance has none. An inherited value is
+// never kept: from a terminal with the work environment, the personal
+// instance would otherwise open the work account.
+func InstanceEnv(base []string, inst core.ClaudeInstance) []string {
+	env := make([]string, 0, len(base)+1)
+	for _, kv := range base {
+		k, _, _ := strings.Cut(kv, "=")
+		if k == ConfigDirEnv || (runtime.GOOS == "windows" && strings.EqualFold(k, ConfigDirEnv)) {
+			continue
+		}
+		env = append(env, kv)
+	}
+	if inst.ConfigDir != "" {
+		env = append(env, ConfigDirEnv+"="+inst.ConfigDir)
+	}
+	return env
+}
+
+// ExecProber runs `<executable> auth status`. It only reads: Claude Code
+// reports the account of its configuration directory.
+type ExecProber struct {
+	// Env is the base environment; nil means os.Environ().
+	Env []string
+}
+
+// AuthStatus implements Prober.
+func (p ExecProber) AuthStatus(ctx context.Context, inst core.ClaudeInstance) (AuthStatus, error) {
+	if _, err := os.Stat(inst.Executable); err != nil {
+		return AuthStatus{}, fmt.Errorf("%w: %s", ErrExecutableMissing, inst.Executable)
+	}
+	base := p.Env
+	if base == nil {
+		base = os.Environ()
+	}
+	cmd := exec.CommandContext(ctx, inst.Executable, "auth", "status")
+	cmd.Env = InstanceEnv(base, inst)
+	var out, errOut bytes.Buffer
+	cmd.Stdout, cmd.Stderr = &out, &errOut
+	runErr := cmd.Run()
+
+	// A closed session may exit non-zero and still print the status.
+	status, parseErr := parseStatus(out.Bytes())
+	if parseErr == nil {
+		return status, nil
+	}
+	if runErr != nil {
+		msg := strings.TrimSpace(errOut.String())
+		if len(msg) > 300 {
+			msg = msg[:300] + "…"
+		}
+		return AuthStatus{}, fmt.Errorf("%s auth status falló: %w: %s", inst.Executable, runErr, msg)
+	}
+	return AuthStatus{}, fmt.Errorf("%s auth status no devolvió el JSON esperado: %w", inst.Executable, parseErr)
+}
+
+// parseStatus reads the first JSON object in out.
+func parseStatus(out []byte) (AuthStatus, error) {
+	i := bytes.IndexByte(out, '{')
+	if i < 0 {
+		return AuthStatus{}, errors.New("no hay un objeto JSON en la salida")
+	}
+	var raw struct {
+		LoggedIn        *bool  `json:"loggedIn"`
+		ConfigDirectory string `json:"configDirectory"`
+	}
+	if err := json.NewDecoder(bytes.NewReader(out[i:])).Decode(&raw); err != nil {
+		return AuthStatus{}, err
+	}
+	if raw.LoggedIn == nil {
+		return AuthStatus{}, errors.New("falta loggedIn")
+	}
+	return AuthStatus{LoggedIn: *raw.LoggedIn, ConfigDirectory: raw.ConfigDirectory}, nil
+}

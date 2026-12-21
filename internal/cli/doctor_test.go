@@ -1,0 +1,207 @@
+package cli
+
+import (
+	"os"
+	"path/filepath"
+	"runtime"
+	"strings"
+	"testing"
+
+	"github.com/3shu/client-ai/internal/core"
+	"github.com/3shu/client-ai/internal/testenv"
+)
+
+func appendFile(t *testing.T, file, text string) {
+	t.Helper()
+	f, err := os.OpenFile(file, os.O_APPEND|os.O_WRONLY, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer f.Close()
+	if _, err := f.WriteString(text); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestConfigValidateValid(t *testing.T) {
+	home := caseHome(t)
+	if res := runCLI(t, Deps{}, orgArgs(home)...); res.code != 0 {
+		t.Fatal(res.err)
+	}
+	res := runCLI(t, Deps{}, "config", "validate")
+	if res.code != 0 || !strings.Contains(res.out, "La configuración es válida") {
+		t.Fatalf("exit %d\n%s%s", res.code, res.out, res.err)
+	}
+}
+
+func TestConfigValidateShowsEveryProblem(t *testing.T) {
+	home := caseHome(t)
+	if res := runCLI(t, Deps{}, orgArgs(home)...); res.code != 0 {
+		t.Fatal(res.err)
+	}
+	paths, _ := core.NewPaths(filepath.Join(home, ".client-ai"))
+	appendFile(t, paths.ConfigFile(), "logz:\n  retention_days: 30\n")
+	appendFile(t, filepath.Join(paths.ProfilesDir(), "personal.yaml"), "preferences:\n  modle: opus\n")
+	appendFile(t, filepath.Join(paths.OrganizationsDir(), "acme", "policy.yaml"), "preferences:\n  model: opus\n")
+	repo := gitRepo(t, home, "my-app", "")
+	os.WriteFile(filepath.Join(paths.ProjectsDir(), "my-app.yaml"), []byte(`schema_version: 1
+project:
+  id: my-app
+  path: `+repo+`
+  organization: null
+policy:
+  limits:
+    max_paralel_agents: 2
+`), 0o600)
+	os.WriteFile(filepath.Join(paths.ProjectsDir(), "broken.yaml"), []byte("schema_version: 1\nproject: [\n"), 0o600)
+
+	res := runCLI(t, Deps{}, "config", "validate")
+	if res.code == 0 {
+		t.Fatalf("exit 0 with errors:\n%s", res.out)
+	}
+	for _, want := range []string{
+		"CFG-002  ~/.client-ai/config.yaml", "logz",
+		"CFG-002  ~/.client-ai/profiles/personal.yaml", "¿Quisiste decir model?",
+		"CFG-004  ~/.client-ai/organizations/acme/policy.yaml",
+		"CFG-002  ~/.client-ai/projects/my-app.yaml", "¿Quisiste decir max_parallel_agents?",
+		"CFG-001  ~/.client-ai/projects/broken.yaml",
+		"en 5 archivos",
+	} {
+		if !strings.Contains(res.out, want) {
+			t.Errorf("output does not contain %q", want)
+		}
+	}
+	if t.Failed() {
+		t.Logf("output:\n%s", res.out)
+	}
+	if res.err != "" {
+		t.Errorf("stderr = %q; the diagnostics are the output", res.err)
+	}
+}
+
+// doctorHome prepares an initialized home with one registered project.
+func doctorHome(t *testing.T) (string, core.Paths) {
+	t.Helper()
+	home := caseHome(t)
+	if res := runCLI(t, Deps{}, orgArgs(home)...); res.code != 0 {
+		t.Fatal(res.err)
+	}
+	if res := runCLI(t, Deps{}, "project", "add", gitRepo(t, home, "api", "git@github.com:acme/api.git"), "--org", "acme"); res.code != 0 {
+		t.Fatal(res.err)
+	}
+	paths, _ := core.NewPaths(filepath.Join(home, ".client-ai"))
+	return home, paths
+}
+
+func TestDoctorAllGood(t *testing.T) {
+	home, _ := doctorHome(t)
+	before := snapshot(t, home)
+	testenv.ResetInvocations(t)
+	t.Setenv("CLAUDE_CONFIG_DIR", filepath.Join(home, ".claude-work")) // inherited from a work terminal
+
+	res := runCLI(t, Deps{}, "doctor")
+	if res.code != 0 {
+		t.Fatalf("exit %d\n%s%s", res.code, res.out, res.err)
+	}
+	for _, want := range []string{"Todo en orden", "Instancia personal (personal)", "Instancia work (acme)",
+		"sesión iniciada en ~/.claude-work", "proyectos registrados: 1", "Git"} {
+		if !strings.Contains(res.out, want) {
+			t.Errorf("output does not contain %q", want)
+		}
+	}
+	if d := diffSnapshots(before, snapshot(t, home)); len(d) > 0 {
+		t.Errorf("doctor modified files:\n%s", strings.Join(d, "\n"))
+	}
+	// Each instance got its own directory, whatever the terminal had.
+	dirs := map[string]bool{}
+	for _, inv := range testenv.Invocations(t) {
+		dirs[inv.ClaudeConfigDir] = true
+	}
+	if !dirs[filepath.Join(home, ".claude")] || !dirs[filepath.Join(home, ".claude-work")] || len(dirs) != 2 {
+		t.Errorf("CLAUDE_CONFIG_DIR seen by the instances: %v", dirs)
+	}
+	if t.Failed() {
+		t.Logf("output:\n%s", res.out)
+	}
+}
+
+func TestDoctorFailures(t *testing.T) {
+	tests := []struct {
+		name  string
+		setup func(t *testing.T, home string, paths core.Paths)
+		want  []string
+	}{
+		{name: "session closed",
+			setup: func(t *testing.T, _ string, _ core.Paths) { t.Setenv("FAKE_CLAUDE_LOGGED_IN", "false") },
+			want:  []string{"ERROR  Instancia work (acme)", "sin sesión iniciada", "no se sustituye por otra"}},
+		{name: "different directory",
+			setup: func(t *testing.T, home string, _ core.Paths) {
+				t.Setenv("FAKE_CLAUDE_CONFIG_DIRECTORY", filepath.Join(home, "elsewhere"))
+			},
+			want: []string{"informa el directorio", "elsewhere", "config_dir"}},
+		{name: "executable missing",
+			setup: func(t *testing.T, home string, paths core.Paths) {
+				data, _ := os.ReadFile(paths.ConfigFile())
+				gone := filepath.Join(home, "gone", "claude")
+				os.WriteFile(paths.ConfigFile(), []byte(strings.ReplaceAll(string(data), testenv.FakeClaude(), gone)), 0o600)
+			},
+			want: []string{"el ejecutable no existe", "CFG-003"}},
+		{name: "project removed from the YAML",
+			setup: func(t *testing.T, _ string, paths core.Paths) {
+				os.Remove(filepath.Join(paths.ProjectsDir(), "api.yaml"))
+			},
+			want: []string{"el proyecto api está en la base pero no en projects/"}},
+		{name: "project changed in the YAML",
+			setup: func(t *testing.T, _ string, paths core.Paths) {
+				file := filepath.Join(paths.ProjectsDir(), "api.yaml")
+				data, _ := os.ReadFile(file)
+				os.WriteFile(file, []byte(strings.Replace(string(data), "git@github.com:acme/api.git", "git@github.com:acme/api-v2.git", 1)), 0o600)
+			},
+			want: []string{"el proyecto api difiere", "github.com/acme/api-v2"}},
+		{name: "open permissions",
+			setup: func(t *testing.T, _ string, paths core.Paths) {
+				if runtime.GOOS == "windows" {
+					t.Skip("Unix permissions")
+				}
+				os.Chmod(paths.ConfigFile(), 0o644)
+			},
+			want: []string{"ERROR  Permisos", "config.yaml (644)", "chmod"}},
+		{name: "database missing",
+			setup: func(t *testing.T, _ string, paths core.Paths) { os.Remove(paths.Database()) },
+			want:  []string{"ERROR  Base de datos", "client-ai init"}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			home, paths := doctorHome(t)
+			tt.setup(t, home, paths)
+			res := runCLI(t, Deps{}, "doctor")
+			if res.code == 0 {
+				t.Errorf("exit 0")
+			}
+			for _, want := range tt.want {
+				if !strings.Contains(res.out, want) {
+					t.Errorf("output does not contain %q", want)
+				}
+			}
+			if strings.Contains(res.out, "usa la instancia") || strings.Contains(res.out, "usar la otra") {
+				t.Errorf("doctor suggested another instance")
+			}
+			if t.Failed() {
+				t.Logf("output:\n%s", res.out)
+			}
+			if tt.name == "database missing" {
+				if _, err := os.Stat(paths.Database()); err == nil {
+					t.Error("doctor created the database")
+				}
+			}
+		})
+	}
+}
+
+func TestDoctorBeforeInit(t *testing.T) {
+	caseHome(t)
+	res := runCLI(t, Deps{}, "doctor")
+	if res.code == 0 || !strings.Contains(res.out, "client-ai init") || !strings.Contains(res.out, "OK     Sistema") {
+		t.Fatalf("exit %d\n%s", res.code, res.out)
+	}
+}

@@ -1,0 +1,136 @@
+package core
+
+import (
+	"errors"
+	"fmt"
+	"io/fs"
+	"os"
+	"sort"
+	"strings"
+
+	"go.yaml.in/yaml/v3"
+
+	"github.com/3shu/client-ai/internal/platform"
+)
+
+// CreateLayout creates the directories of ~/.client-ai that are missing,
+// with SecureDirPerm, and returns the ones it created. It never changes an
+// existing directory, not even its permissions: doctor reports those.
+func (p Paths) CreateLayout() ([]string, error) {
+	var created []string
+	for _, dir := range p.Dirs() {
+		info, err := os.Stat(dir)
+		switch {
+		case err == nil && info.IsDir():
+			continue
+		case err == nil:
+			return created, fmt.Errorf("%s existe pero no es una carpeta; muévelo o bórralo y vuelve a ejecutar client-ai init", dir)
+		case !errors.Is(err, fs.ErrNotExist):
+			return created, fmt.Errorf("no se puede comprobar %s: %w", dir, err)
+		}
+		// Mkdir, not MkdirAll: Dirs lists parents first, and the parent of
+		// Root (the home directory) must already exist.
+		if err := os.Mkdir(dir, platform.SecureDirPerm); err != nil {
+			return created, fmt.Errorf("no se pudo crear %s: %w", dir, err)
+		}
+		created = append(created, dir)
+	}
+	return created, nil
+}
+
+// CreateFile writes data to path with SecureFilePerm only if path does not
+// exist. It reports false, without error, when the file was already there.
+// It never overwrites, and it removes a file it could not finish writing.
+func CreateFile(path string, data []byte) (bool, error) {
+	f, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_EXCL, platform.SecureFilePerm)
+	if errors.Is(err, fs.ErrExist) {
+		return false, nil
+	}
+	if err != nil {
+		return false, fmt.Errorf("no se pudo crear %s: %w", path, err)
+	}
+	_, werr := f.Write(data)
+	cerr := f.Close()
+	if werr != nil || cerr != nil {
+		os.Remove(path)
+		return false, fmt.Errorf("no se pudo escribir %s: %w", path, errors.Join(werr, cerr))
+	}
+	return true, nil
+}
+
+// EncodeYAML renders v with two-space indentation, as every client-ai file.
+func EncodeYAML(v any) ([]byte, error) {
+	var buf strings.Builder
+	enc := yaml.NewEncoder(&buf)
+	enc.SetIndent(2)
+	if err := enc.Encode(v); err != nil {
+		return nil, err
+	}
+	if err := enc.Close(); err != nil {
+		return nil, err
+	}
+	return []byte(buf.String()), nil
+}
+
+// NewConfig is what `init` writes to config.yaml.
+type NewConfig struct {
+	Instances []ClaudeInstance  // written in this order
+	Scopes    map[string]string // scope -> instance name
+}
+
+type fileInstance struct {
+	Executable string `yaml:"executable"`
+	ConfigDir  string `yaml:"config_dir,omitempty"`
+}
+
+// RenderConfig returns the text of a new config.yaml: schema_version, the
+// claude block and logs.retention_days with its default.
+func RenderConfig(c NewConfig) ([]byte, error) {
+	instances := &yaml.Node{Kind: yaml.MappingNode}
+	for _, inst := range c.Instances {
+		var v yaml.Node
+		if err := v.Encode(fileInstance{Executable: inst.Executable, ConfigDir: inst.ConfigDir}); err != nil {
+			return nil, err
+		}
+		instances.Content = append(instances.Content, str(inst.Name), &v)
+	}
+	// personal first, then organizations in alphabetical order.
+	scopes := &yaml.Node{Kind: yaml.MappingNode}
+	if name, ok := c.Scopes[PersonalScope]; ok {
+		scopes.Content = append(scopes.Content, str(PersonalScope), str(name))
+	}
+	var orgs []string
+	for s := range c.Scopes {
+		if s != PersonalScope {
+			orgs = append(orgs, s)
+		}
+	}
+	sort.Strings(orgs)
+	for _, s := range orgs {
+		scopes.Content = append(scopes.Content, str(s), str(c.Scopes[s]))
+	}
+	doc := &yaml.Node{Kind: yaml.MappingNode, Content: []*yaml.Node{
+		str("schema_version"), {Kind: yaml.ScalarNode, Tag: "!!int", Value: fmt.Sprint(SchemaVersion)},
+		str("claude"), {Kind: yaml.MappingNode, Content: []*yaml.Node{
+			str("instances"), instances,
+			str("scopes"), scopes,
+		}},
+		str("logs"), {Kind: yaml.MappingNode, Content: []*yaml.Node{
+			str("retention_days"), {Kind: yaml.ScalarNode, Tag: "!!int", Value: fmt.Sprint(DefaultLogRetentionDays)},
+		}},
+	}}
+	return EncodeYAML(doc)
+}
+
+// RenderProfile returns the text of a new, empty profile: the layer exists
+// but adds nothing until the user writes preferences or policy in it.
+func RenderProfile(scope string) []byte {
+	return []byte(fmt.Sprintf(`schema_version: %d
+# Perfil %s: preferencias y límites propios de este ámbito.
+# Ejemplo:
+# preferences:
+#   language: es
+`, SchemaVersion, scope))
+}
+
+func str(s string) *yaml.Node { return &yaml.Node{Kind: yaml.ScalarNode, Tag: "!!str", Value: s} }

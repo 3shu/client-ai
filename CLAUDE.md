@@ -1,0 +1,59 @@
+# client-ai
+
+CLI local en Go que prepara, limita y registra sesiones de Claude Code sobre varios repositorios. No reemplaza a Claude Code ni es otro agente.
+
+@context.md
+
+## Fase actual: semana 1 cerrada
+
+La semana 1 (`docs/plan-semana-1.md`) se cerró el 21 de diciembre de 2026: `init`, `project add | list | info`, `config validate` y `doctor` están hechos y probados, y `doctor` dio todo en orden con el HOME real de Mario. La siguiente fase es la semana 2 (multiplataforma). Antes de escribir código se presenta su plan y se espera la aprobación de Mario. No se adelanta nada de las semanas 3 en adelante (`start`, fusión de capas, lanzador de Claude Code).
+
+## Cómo trabajar
+
+- Responde en español. Escribe en inglés el código, los identificadores y los mensajes de commit.
+- Antes de cambiar algo no trivial, presenta un plan corto y espera la aprobación.
+- Trabaja en un solo hito a la vez, en el orden de `context.md`. No adelantes módulos de semanas posteriores.
+- Lee la sección que corresponda de `docs/` antes de diseñar un módulo; no cargues los documentos completos sin necesidad.
+- Si dos documentos se contradicen o falta una decisión, pregunta. No la inventes.
+- Las decisiones nuevas de Mario se anotan en `context.md`.
+- No hagas commit ni push sin que Mario lo pida.
+
+## Fuentes, por orden de autoridad
+
+1. Lo que Mario diga en la sesión.
+2. Las decisiones confirmadas en `context.md`.
+3. `docs/especificacion.md`, para alcance, arquitectura y roadmap.
+4. `docs/politicas.md`, para el esquema YAML, la fusión de capas y los códigos de error. En esos temas prevalece sobre la especificación. Excepción: el bloque `claude` de `config.yaml`, que registra las dos instancias, está en la especificación.
+
+## Reglas del producto que no se negocian
+
+- `client-ai` nunca modifica `~/.claude`, el directorio de `claude-sdc` ni la configuración personal del desarrollador.
+- Cada ámbito usa su propia instancia de Claude Code. Si la suya falla, se detiene; nunca usa la otra.
+- Ningún dato, memoria o credencial pasa del ámbito personal al de trabajo, ni al revés.
+- Todo se deniega salvo lo que permite la política. En restricciones gana la más estricta.
+- Nunca se habilita `bypassPermissions`.
+- Los secretos no se guardan en archivos, logs, fixtures ni en este repositorio.
+
+## Al desarrollar este repositorio
+
+- Las pruebas usan un directorio temporal como HOME y un ejecutable falso de Claude. Nunca leen ni escriben `~/.claude`, el directorio de `claude-sdc` ni `~/.client-ai` reales.
+- No incluyas código, nombres de repositorios ni datos de SDC en ejemplos o pruebas.
+- Este repositorio debe funcionar igual abierto con `claude` o con `claude-sdc`: no dependas de skills, MCP o ajustes que existan solo en una instancia.
+
+## Convenciones de Go (se aplican al empezar a escribir código)
+
+- Go para todo el producto. Cobra para la CLI, `modernc.org/sqlite` para no depender de CGO y YAML para configuración. Consulta antes de añadir otra dependencia.
+- `cmd/client-ai` solo arranca el programa. La lógica vive en `internal/`, un paquete por módulo.
+- Las diferencias entre macOS, Linux y Windows quedan en `internal/platform`, detrás de interfaces.
+- Usa `filepath` y `os.UserHomeDir`; nunca rutas escritas a mano.
+- Los procesos externos se lanzan con `exec.CommandContext` y argumentos separados, nunca a través de una shell.
+- Los errores se envuelven con `%w` y dicen qué puede hacer el usuario. Los de configuración usan los códigos de `docs/politicas.md`.
+- La lógica con reglas, como la fusión de políticas, se prueba con tablas de casos.
+
+Antes de dar por terminado un cambio de código:
+
+```
+gofmt -l .
+go vet ./...
+go test ./...
+```

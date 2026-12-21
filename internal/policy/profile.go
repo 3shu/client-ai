@@ -1,0 +1,71 @@
+package policy
+
+import (
+	"errors"
+	"fmt"
+	"io/fs"
+	"os"
+	"path/filepath"
+	"strings"
+
+	"github.com/3shu/client-ai/internal/core"
+)
+
+var profileTopKeys = []string{"schema_version", BlockPreferences, BlockPolicy, BlockConventions}
+
+// ValidateProfile checks one profiles/<scope>.yaml: the layer-2 blocks and
+// nothing else. Merging is week 3.
+func ValidateProfile(file string) core.Diagnostics {
+	root, diags := core.LoadYAML(file)
+	if root == nil {
+		return diags
+	}
+	scope := Scope{Layer: LayerProfile}
+	for i := 0; i+1 < len(root.Content); i += 2 {
+		k, v := root.Content[i], root.Content[i+1]
+		switch {
+		case k.Value == "schema_version":
+		case IsBlock(k.Value):
+			diags = append(diags, ValidateBlock(file, scope, k, v)...)
+		default:
+			hint := "Claves válidas: " + strings.Join(profileTopKeys, ", ") + "."
+			if s := core.Suggest(k.Value, profileTopKeys); s != "" {
+				hint = fmt.Sprintf("¿Quisiste decir %s?", s)
+			}
+			diags = append(diags, core.Diagnostic{Code: core.CodeUnknownKey, File: file, Line: k.Line, Col: k.Column,
+				Msg: "Clave desconocida: " + k.Value, Hint: hint})
+		}
+	}
+	return diags
+}
+
+// ValidateProfiles checks every file in profiles/. A missing folder means
+// no profiles: each layer 2 is then empty.
+func ValidateProfiles(paths core.Paths) core.Diagnostics {
+	dir := paths.ProfilesDir()
+	entries, err := os.ReadDir(dir)
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil
+	}
+	if err != nil {
+		return core.Diagnostics{{Code: core.CodeUnreadable, File: dir,
+			Msg: "No se puede leer la carpeta de perfiles: " + err.Error(), Hint: "Comprueba sus permisos."}}
+	}
+	var diags core.Diagnostics
+	for _, e := range entries {
+		name := e.Name()
+		if strings.HasPrefix(name, ".") {
+			continue
+		}
+		file := filepath.Join(dir, name)
+		id, isYAML := strings.CutSuffix(name, ".yaml")
+		if e.IsDir() || !isYAML || core.ValidateID(id) != nil {
+			diags = append(diags, core.Diagnostic{Code: core.CodeWrongPlace, File: file,
+				Msg:  "Archivo no esperado en profiles/: " + name,
+				Hint: "Cada perfil es profiles/<ámbito>.yaml: personal.yaml o <organización>.yaml."})
+			continue
+		}
+		diags = append(diags, ValidateProfile(file)...)
+	}
+	return diags
+}
