@@ -30,7 +30,7 @@ func (p Paths) CreateLayout() ([]string, error) {
 		}
 		// Mkdir, not MkdirAll: Dirs lists parents first, and the parent of
 		// Root (the home directory) must already exist.
-		if err := os.Mkdir(dir, platform.SecureDirPerm); err != nil {
+		if err := platform.MkdirPrivate(dir); err != nil {
 			return created, fmt.Errorf("no se pudo crear %s: %w", dir, err)
 		}
 		created = append(created, dir)

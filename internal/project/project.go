@@ -126,7 +126,7 @@ func LoadRegistry(paths core.Paths, orgIDs []string) (*Registry, core.Diagnostic
 		byID[x.p.ID] = x.p
 	}
 	for _, x := range all {
-		key := canonical(x.p.Path)
+		key := platform.PathKey(x.p.Path)
 		if prev, dup := byPath[key]; dup {
 			diags = append(diags, core.Diagnostic{
 				Code: core.CodeDuplicate, File: x.p.File, Line: x.pathNode.Line, Col: x.pathNode.Column,
@@ -174,20 +174,13 @@ func (r *Registry) Get(id string) (Project, bool) {
 
 // FindByPath returns the project registered at dir.
 func (r *Registry) FindByPath(dir string) (Project, bool) {
-	key := canonical(dir)
+	key := platform.PathKey(dir)
 	for _, p := range r.projects {
-		if canonical(p.Path) == key {
+		if platform.PathKey(p.Path) == key {
 			return p, true
 		}
 	}
 	return Project{}, false
-}
-
-func canonical(p string) string {
-	if r, err := filepath.EvalSymlinks(p); err == nil {
-		return filepath.Clean(r)
-	}
-	return filepath.Clean(p)
 }
 
 func displayFile(file string) string {

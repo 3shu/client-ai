@@ -13,6 +13,7 @@ import (
 
 	"github.com/3shu/client-ai/internal/claude"
 	"github.com/3shu/client-ai/internal/core"
+	"github.com/3shu/client-ai/internal/platform"
 	"github.com/3shu/client-ai/internal/project"
 )
 
@@ -44,6 +45,15 @@ type Deps struct {
 	Git project.Git
 	// Prober checks Claude Code instances; nil means claude.ExecProber.
 	Prober claude.Prober
+	// Sandbox reports the sandbox support; nil means platform.Sandbox.
+	Sandbox func() platform.SandboxInfo
+}
+
+func (d Deps) sandbox() platform.SandboxInfo {
+	if d.Sandbox != nil {
+		return d.Sandbox()
+	}
+	return platform.Sandbox()
 }
 
 func (d Deps) git() project.Git {

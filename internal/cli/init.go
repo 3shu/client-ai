@@ -223,7 +223,7 @@ func newConfig(d Deps, out io.Writer, home string, o initOptions) (core.NewConfi
 	if err := checkClaudeDir("--work-config-dir", workDir); err != nil {
 		return core.NewConfig{}, err
 	}
-	if sameDir(workDir, personalDir) {
+	if platform.SamePath(workDir, personalDir) {
 		return core.NewConfig{}, fmt.Errorf("%s: la instancia de trabajo y la personal usan el mismo directorio, %s; cada ámbito necesita su propia instancia de Claude Code", core.CodeDuplicate, workDir)
 	}
 	nc.Instances = append(nc.Instances, core.ClaudeInstance{Name: workInstance, Executable: exe, ConfigDir: filepath.Clean(workDir)})
@@ -250,7 +250,7 @@ func claudeExecutable(flag string) (string, error) {
 	if err != nil {
 		return "", fmt.Errorf("no se puede usar el ejecutable de Claude Code %s: %w", p, err)
 	}
-	if !platform.IsExecutable(info) {
+	if !platform.IsExecutable(p, info) {
 		return "", fmt.Errorf("%s no es un archivo ejecutable; indica el ejecutable de Claude Code con --claude", p)
 	}
 	return filepath.Clean(p), nil
@@ -270,16 +270,6 @@ func checkClaudeDir(flag, dir string) error {
 		return fmt.Errorf("%s: %s no es un directorio", flag, dir)
 	}
 	return nil
-}
-
-func sameDir(a, b string) bool {
-	canon := func(p string) string {
-		if r, err := filepath.EvalSymlinks(p); err == nil {
-			return r
-		}
-		return filepath.Clean(p)
-	}
-	return canon(a) == canon(b)
 }
 
 // writeConfig creates config.yaml and reads it back with the same rules

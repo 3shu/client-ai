@@ -10,10 +10,10 @@ import (
 	"fmt"
 	"os"
 	"os/exec"
-	"runtime"
 	"strings"
 
 	"github.com/3shu/client-ai/internal/core"
+	"github.com/3shu/client-ai/internal/platform"
 )
 
 // ConfigDirEnv is the variable that selects a Claude Code instance.
@@ -41,7 +41,7 @@ func InstanceEnv(base []string, inst core.ClaudeInstance) []string {
 	env := make([]string, 0, len(base)+1)
 	for _, kv := range base {
 		k, _, _ := strings.Cut(kv, "=")
-		if k == ConfigDirEnv || (runtime.GOOS == "windows" && strings.EqualFold(k, ConfigDirEnv)) {
+		if platform.EnvKeyEqual(k, ConfigDirEnv) {
 			continue
 		}
 		env = append(env, kv)

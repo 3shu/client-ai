@@ -282,16 +282,21 @@ func TestAdd(t *testing.T) {
 		name string
 		np   NewProject
 		want string
+		fold bool // only where paths ignore case (macOS, Windows)
 	}{
-		{"same id", NewProject{ID: "my-app", Path: e.repo("repo-c")}, "CFG-005"},
-		{"same path", NewProject{ID: "other", Path: e.repo("repo-a")}, "CFG-005"},
-		{"unknown organization", NewProject{ID: "other", Path: e.repo("repo-c"), Organization: "globex"}, "POL-101"},
-		{"invalid id", NewProject{ID: "Other", Path: e.repo("repo-c")}, "invalid identifier"},
-		{"relative path", NewProject{ID: "other", Path: "repos/repo-c"}, "no es absoluta"},
-		{"local remote", NewProject{ID: "other", Path: e.repo("repo-c"), RepositoryURL: "/srv/git/x"}, "remote"},
+		{"same id", NewProject{ID: "my-app", Path: e.repo("repo-c")}, "CFG-005", false},
+		{"same path", NewProject{ID: "other", Path: e.repo("repo-a")}, "CFG-005", false},
+		{"same path with other case", NewProject{ID: "other", Path: e.repo("REPO-A")}, "CFG-005", true},
+		{"unknown organization", NewProject{ID: "other", Path: e.repo("repo-c"), Organization: "globex"}, "POL-101", false},
+		{"invalid id", NewProject{ID: "Other", Path: e.repo("repo-c")}, "invalid identifier", false},
+		{"relative path", NewProject{ID: "other", Path: "repos/repo-c"}, "no es absoluta", false},
+		{"local remote", NewProject{ID: "other", Path: e.repo("repo-c"), RepositoryURL: "/srv/git/x"}, "remote", false},
 	}
 	for _, tt := range errTests {
 		t.Run(tt.name, func(t *testing.T) {
+			if tt.fold && runtime.GOOS != "darwin" && runtime.GOOS != "windows" {
+				t.Skip("paths distinguish case here")
+			}
 			_, err := r.Add(tt.np)
 			if err == nil || !strings.Contains(err.Error(), tt.want) {
 				t.Errorf("Add error = %v, want it to contain %q", err, tt.want)

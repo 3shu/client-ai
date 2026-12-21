@@ -265,10 +265,7 @@ func (l *configLoader) instances(c *Config, n *yaml.Node) {
 			}
 			dir = DefaultClaudeConfigDir(home)
 		}
-		if r, err := filepath.EvalSymlinks(dir); err == nil {
-			dir = r
-		}
-		if prev, ok := dirs[dir]; ok {
+		if prev, ok := dirs[platform.PathKey(dir)]; ok {
 			at := k
 			if dirNode != nil {
 				at = dirNode
@@ -278,7 +275,7 @@ func (l *configLoader) instances(c *Config, n *yaml.Node) {
 				"Cada ámbito necesita su propia instancia: usa un config_dir distinto en cada una.")
 			continue
 		}
-		dirs[dir] = seenDir{instance: inst.Name}
+		dirs[platform.PathKey(dir)] = seenDir{instance: inst.Name}
 	}
 }
 
@@ -309,7 +306,7 @@ func (l *configLoader) checkExecutable(full string, n *yaml.Node, p string) {
 			"Comprueba la ruta con `type claude` o `which claude`.")
 	case err != nil:
 		l.add(CodeInvalidValue, n, full+": no se puede comprobar el ejecutable: "+err.Error(), "Revisa los permisos de la ruta.")
-	case !platform.IsExecutable(info):
+	case !platform.IsExecutable(p, info):
 		l.add(CodeInvalidValue, n, full+": no es un archivo ejecutable: "+p,
 			"Indica el ejecutable de Claude Code, no una carpeta ni un archivo sin permiso de ejecución.")
 	}

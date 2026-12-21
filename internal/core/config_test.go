@@ -123,6 +123,7 @@ func TestLoadConfigErrors(t *testing.T) {
 		want  []string // codes, in order
 		hint  string   // substring of the first hint
 		unix  bool     // depends on Unix permissions
+		fold  bool     // only where paths ignore case (macOS, Windows)
 		clean string   // must not appear in the output
 	}{
 		{name: "executable with tilde", src: strings.Replace(valid, q(f.exe), "~/.local/bin/claude", 1),
@@ -143,6 +144,8 @@ func TestLoadConfigErrors(t *testing.T) {
 			want: []string{"CFG-003"}},
 		{name: "two instances share config_dir", src: strings.Replace(valid, q(f.workDir), q(f.personalDir), 1),
 			want: []string{"CFG-005"}, hint: "config_dir distinto"},
+		{name: "two instances share config_dir with other case", src: strings.Replace(valid, q(f.workDir), q(strings.ToUpper(f.personalDir)), 1),
+			want: []string{"CFG-005"}, hint: "config_dir distinto", fold: true},
 		{name: "explicit dir equals the default of the other", src: strings.Replace(
 			strings.Replace(valid, "      config_dir: "+q(f.personalDir)+"\n", "", 1), q(f.workDir), q(defaultDir), 1),
 			want: []string{"CFG-005"}},
@@ -172,6 +175,9 @@ func TestLoadConfigErrors(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
+			if tt.fold && runtime.GOOS != "darwin" && runtime.GOOS != "windows" {
+				t.Skip("paths distinguish case here")
+			}
 			if tt.unix && runtime.GOOS == "windows" {
 				t.Skip("needs Unix permissions")
 			}

@@ -4,9 +4,9 @@ CLI local en Go que prepara, limita y registra sesiones de Claude Code sobre var
 
 @context.md
 
-## Fase actual: semana 1 cerrada
+## Fase actual: semana 2 (multiplataforma)
 
-La semana 1 (`docs/plan-semana-1.md`) se cerró el 21 de diciembre de 2026: `init`, `project add | list | info`, `config validate` y `doctor` están hechos y probados, y `doctor` dio todo en orden con el HOME real de Mario. La siguiente fase es la semana 2 (multiplataforma). Antes de escribir código se presenta su plan y se espera la aprobación de Mario. No se adelanta nada de las semanas 3 en adelante (`start`, fusión de capas, lanzador de Claude Code).
+La semana 1 (`docs/plan-semana-1.md`) se cerró el 21 de diciembre de 2026. El plan de la semana 2 (`docs/plan-semana-2.md`) está aprobado y en ejecución: interfaces de `internal/platform`, detección del sandbox, control de procesos e integración continua en macOS, Linux y Windows. No se adelanta nada de las semanas 3 en adelante (`start`, fusión de capas, lanzador de Claude Code).
 
 ## Cómo trabajar
 

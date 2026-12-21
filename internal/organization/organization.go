@@ -494,7 +494,7 @@ func Create(paths core.Paths, id, name string, remotes []string) (bool, error) {
 	dir := filepath.Dir(file)
 	dirCreated := false
 	if _, err := os.Stat(dir); errors.Is(err, fs.ErrNotExist) {
-		if err := os.Mkdir(dir, platform.SecureDirPerm); err != nil {
+		if err := platform.MkdirPrivate(dir); err != nil {
 			return false, fmt.Errorf("no se pudo crear %s: %w", dir, err)
 		}
 		dirCreated = true

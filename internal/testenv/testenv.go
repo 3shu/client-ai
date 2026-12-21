@@ -84,7 +84,9 @@ func setup() error {
 		return err
 	}
 	if within(root, realHome) {
-		return fmt.Errorf("temp dir %s is inside the real home %s; set TMPDIR elsewhere", root, realHome)
+		// On Windows the default temp dir is under the profile; CI sets
+		// TMP and TEMP to the runner's temp dir.
+		return fmt.Errorf("temp dir %s is inside the real home %s; point TMPDIR (TMP and TEMP on Windows) elsewhere", root, realHome)
 	}
 
 	home := filepath.Join(root, "home")
@@ -236,8 +238,13 @@ func canonical(p string) (string, error) {
 	return filepath.Clean(r), nil
 }
 
-// within reports whether p equals dir or lies below it.
+// within reports whether p equals dir or lies below it. Windows and macOS
+// ignore case, so it does too there. (testenv cannot import platform:
+// platform's tests import testenv.)
 func within(p, dir string) bool {
+	if runtime.GOOS == "windows" || runtime.GOOS == "darwin" {
+		p, dir = strings.ToLower(p), strings.ToLower(dir)
+	}
 	rel, err := filepath.Rel(dir, p)
 	if err != nil {
 		return false

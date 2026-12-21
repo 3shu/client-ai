@@ -15,6 +15,7 @@ import (
 
 	"github.com/3shu/client-ai/internal/core"
 	"github.com/3shu/client-ai/internal/organization"
+	"github.com/3shu/client-ai/internal/platform"
 	"github.com/3shu/client-ai/internal/storage"
 	"github.com/3shu/client-ai/internal/testenv"
 )
@@ -247,15 +248,22 @@ func TestInitWritesOnlyInsideHome(t *testing.T) {
 }
 
 func TestInitPermissions(t *testing.T) {
-	if runtime.GOOS == "windows" {
-		t.Skip("Unix permissions")
-	}
 	home := caseHome(t)
 	if res := runCLI(t, Deps{}, orgArgs(home)...); res.code != 0 {
 		t.Fatalf("exit %d: %s", res.code, res.err)
 	}
 	root := filepath.Join(home, ".client-ai")
-	err := filepath.WalkDir(root, func(p string, e fs.DirEntry, err error) error {
+	found, err := platform.CheckPrivate(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(found) != 0 {
+		t.Errorf("other accounts can access what init created: %v", found)
+	}
+	if runtime.GOOS == "windows" {
+		return // the ACL check above is the Windows one
+	}
+	err = filepath.WalkDir(root, func(p string, e fs.DirEntry, err error) error {
 		if err != nil {
 			return err
 		}

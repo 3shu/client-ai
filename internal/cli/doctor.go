@@ -5,9 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"io/fs"
 	"os"
-	"path/filepath"
 	"runtime"
 	"sort"
 	"strings"
@@ -54,7 +52,7 @@ func newDoctorCmd(d Deps) *cobra.Command {
 	return &cobra.Command{
 		Use:   "doctor",
 		Short: "Comprueba el sistema, la configuración y cada instancia de Claude Code",
-		Long: `Comprueba el sistema operativo, Git, ~/.client-ai y sus permisos, la base de datos, la
+		Long: `Comprueba el sistema operativo, Git, el sandbox de Claude Code, ~/.client-ai y sus permisos, la base de datos, la
 configuración, las diferencias entre los YAML y la base, y cada instancia de Claude Code
 con «auth status». Solo lee: no modifica nada. Termina con un código distinto de cero si
 algo falla.`,
@@ -80,6 +78,7 @@ func runDoctor(ctx context.Context, d Deps, out io.Writer) error {
 	} else {
 		add(check{name: "Git", detail: v})
 	}
+	add(checkSandbox(d.sandbox()))
 
 	var diags core.Diagnostics
 	st, err := loadState(d)
@@ -151,42 +150,44 @@ func checkLayout(st *state) check {
 	return check{name: "Directorios", detail: st.display(st.paths.Root)}
 }
 
-// checkPermissions reports anything in ~/.client-ai that the group or
-// others can access. Windows permissions are week 2.
-func checkPermissions(st *state) check {
-	if runtime.GOOS == "windows" {
-		return check{name: "Permisos", status: statusWarn, detail: "todavía no se comprueban en Windows"}
+// checkSandbox reports whether Claude Code can isolate commands. Without a
+// sandbox client-ai still works, so it is a warning.
+func checkSandbox(info platform.SandboxInfo) check {
+	c := check{name: "Sandbox", detail: info.Mechanism}
+	if info.Available {
+		return c
 	}
-	var open []string
-	err := filepath.WalkDir(st.paths.Root, func(p string, e fs.DirEntry, err error) error {
-		if err != nil {
-			open = append(open, st.display(p)+" (no se puede leer)")
-			return nil
-		}
-		info, err := e.Info()
-		if err != nil {
-			return nil
-		}
-		if info.Mode().Perm()&0o077 != 0 {
-			open = append(open, fmt.Sprintf("%s (%o)", st.display(p), info.Mode().Perm()))
-		}
-		return nil
-	})
+	c.status, c.hint = statusWarn, info.Hint
+	switch {
+	case len(info.Missing) > 0:
+		c.detail = "no disponible: falta " + strings.Join(info.Missing, ", ")
+	default:
+		c.detail = "no disponible en este sistema"
+	}
+	return c
+}
+
+// checkPermissions reports anything in ~/.client-ai that another account
+// can access: group or other bits on Unix, an ACL entry on Windows.
+func checkPermissions(st *state) check {
+	found, err := platform.CheckPrivate(st.paths.Root)
 	if err != nil {
 		return check{name: "Permisos", status: statusError, detail: err.Error()}
 	}
-	if len(open) > 0 {
-		sort.Strings(open)
-		shown := open
-		if len(shown) > 5 {
-			shown = append(shown[:5:5], fmt.Sprintf("y %d más", len(open)-5))
+	if len(found) > 0 {
+		shown := make([]string, 0, 6)
+		for i, f := range found {
+			if i == 5 {
+				shown = append(shown, fmt.Sprintf("y %d más", len(found)-5))
+				break
+			}
+			shown = append(shown, fmt.Sprintf("%s (%s)", st.display(f.Path), f.Detail))
 		}
 		return check{name: "Permisos", status: statusError,
 			detail: "accesibles para otros usuarios: " + strings.Join(shown, ", "),
-			hint: fmt.Sprintf("Restringe el acceso: chmod -R go-rwx %s (carpetas %o, archivos %o).",
-				st.paths.Root, platform.SecureDirPerm, platform.SecureFilePerm)}
+			hint:   platform.PrivateHint(st.paths.Root)}
 	}
-	return check{name: "Permisos", detail: fmt.Sprintf("carpetas %o y archivos %o", platform.SecureDirPerm, platform.SecureFilePerm)}
+	return check{name: "Permisos", detail: "solo tu usuario tiene acceso"}
 }
 
 // checkDatabase opens the database read-only. The store is nil when it
@@ -372,7 +373,7 @@ func checkInstances(ctx context.Context, d Deps, st *state) []check {
 		case err != nil:
 			c.status, c.detail = statusError, err.Error()
 			c.hint = "Comprueba que esa instancia de Claude Code funciona. Esta instancia no se sustituye por otra."
-		case !sameDir(status.ConfigDirectory, want):
+		case !platform.SamePath(status.ConfigDirectory, want):
 			c.status = statusError
 			c.detail = fmt.Sprintf("informa el directorio %s, pero config.yaml registra %s", status.ConfigDirectory, want)
 			c.hint = "Corrige claude.instances." + n + ".config_dir en config.yaml."

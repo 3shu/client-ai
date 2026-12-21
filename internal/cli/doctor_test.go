@@ -3,11 +3,11 @@ package cli
 import (
 	"os"
 	"path/filepath"
-	"runtime"
 	"strings"
 	"testing"
 
 	"github.com/3shu/client-ai/internal/core"
+	"github.com/3shu/client-ai/internal/platform"
 	"github.com/3shu/client-ai/internal/testenv"
 )
 
@@ -160,12 +160,9 @@ func TestDoctorFailures(t *testing.T) {
 			want: []string{"el proyecto api difiere", "github.com/acme/api-v2"}},
 		{name: "open permissions",
 			setup: func(t *testing.T, _ string, paths core.Paths) {
-				if runtime.GOOS == "windows" {
-					t.Skip("Unix permissions")
-				}
-				os.Chmod(paths.ConfigFile(), 0o644)
+				testenv.MakePublic(t, paths.ConfigFile())
 			},
-			want: []string{"ERROR  Permisos", "config.yaml (644)", "chmod"}},
+			want: []string{"ERROR  Permisos", "config.yaml (", "Restringe el acceso"}},
 		{name: "database missing",
 			setup: func(t *testing.T, _ string, paths core.Paths) { os.Remove(paths.Database()) },
 			want:  []string{"ERROR  Base de datos", "client-ai init"}},
@@ -203,5 +200,34 @@ func TestDoctorBeforeInit(t *testing.T) {
 	res := runCLI(t, Deps{}, "doctor")
 	if res.code == 0 || !strings.Contains(res.out, "client-ai init") || !strings.Contains(res.out, "OK     Sistema") {
 		t.Fatalf("exit %d\n%s", res.code, res.out)
+	}
+}
+
+func TestDoctorSandbox(t *testing.T) {
+	tests := []struct {
+		name string
+		info platform.SandboxInfo
+		want []string
+	}{
+		{name: "available", info: platform.SandboxInfo{Available: true, Mechanism: "bubblewrap"},
+			want: []string{"OK  Sandbox", "bubblewrap"}},
+		{name: "programs missing", info: platform.SandboxInfo{Mechanism: "bubblewrap", Missing: []string{"socat"}, Hint: "Instala socat."},
+			want: []string{"AVISO  Sandbox", "falta socat", "Instala socat.", "Todo en orden"}},
+		{name: "not supported", info: platform.SandboxInfo{Hint: "Usa WSL2."},
+			want: []string{"AVISO  Sandbox", "no disponible en este sistema", "Usa WSL2."}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			doctorHome(t)
+			res := runCLI(t, Deps{Sandbox: func() platform.SandboxInfo { return tt.info }}, "doctor")
+			if res.code != 0 {
+				t.Fatalf("a missing sandbox must not fail doctor: exit %d\n%s", res.code, res.out)
+			}
+			for _, w := range tt.want {
+				if !strings.Contains(res.out, w) {
+					t.Errorf("output does not contain %q\n%s", w, res.out)
+				}
+			}
+		})
 	}
 }

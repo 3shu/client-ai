@@ -1,6 +1,6 @@
 # Contexto de client-ai
 
-Actualizado el 21 de diciembre de 2026 (cierre de la semana 1).
+Actualizado el 21 de diciembre de 2026 (inicio de la semana 2).
 
 ## Qué se construye
 
@@ -8,7 +8,7 @@ Un desarrollador ejecuta `client-ai start` dentro de un repositorio. La herramie
 
 - **Carpeta del proyecto:** `/Users/3shumac/Documents/apps/go/client-ai`
 - **Desarrollo:** macOS. El producto también debe funcionar en Linux y Windows.
-- **Estado:** semana 1 cerrada el 21 de diciembre de 2026 (`docs/plan-semana-1.md`). Siguiente: plan de la semana 2.
+- **Estado:** semana 1 cerrada el 21 de diciembre de 2026 (`docs/plan-semana-1.md`). Semana 2 implementada y probada en macOS (`docs/plan-semana-2.md`); falta la primera ejecución de la CI en Linux y Windows tras el push de Mario.
 
 ## Las dos instancias de Claude Code
 
@@ -44,6 +44,7 @@ Puntos técnicos:
 - `CLAUDE_CONFIG_DIR` separa las instancias. Debe ser una ruta absoluta, sin `~`.
 - Al abrir la instancia personal hay que eliminar cualquier `CLAUDE_CONFIG_DIR` heredado. Si no, al ejecutar client-ai desde una terminal con el entorno de trabajo se abriría la instancia equivocada.
 - `claude auth status` informa en JSON el directorio (`configDirectory`) y si hay sesión (`loggedIn`). `doctor` puede usarlo. Comprobado en Claude Code 2.1.354 para Linux; falta comprobarlo en macOS.
+- Sandbox según la documentación de Claude Code: en macOS no requiere instalar nada; en Linux y WSL2 requiere `bwrap` y `socat`; en Windows nativo no existe. `doctor` lo informa como aviso.
 
 ### Datos de esta Mac por completar
 
@@ -68,6 +69,13 @@ Puntos técnicos:
 - El plan de la semana 1 está aprobado: `docs/plan-semana-1.md`.
 - El remote de la organización `sdc` lo eligió Mario el 21 de diciembre de 2026 y está escrito solo en su `~/.client-ai`, nunca en este repositorio.
 - `~/.client-ai` real creado con `init --org sdc` el 21 de diciembre de 2026; `doctor` dio todo en orden y no cambió nada en `~/.claude` ni en `~/.claude-sdc`.
+- El plan de la semana 2 está aprobado (21 de diciembre de 2026): `docs/plan-semana-2.md`.
+- `golang.org/x/sys` se usa directamente para las ACL de Windows y los grupos de procesos.
+- El almacén de secretos del sistema queda fuera de la semana 2; se decide cuando haya un primer secreto que guardar.
+- El control de procesos (`platform.Start` y `Terminate`) se hace en la semana 2, antes del lanzador.
+- En macOS y Windows las rutas se comparan siempre sin distinguir mayúsculas.
+- Mario hace el push que activa la CI.
+- Windows ARM64 solo se compila en la CI; no se ejecutan pruebas en ARM64.
 
 ## Propuestas sin confirmar
 

@@ -7,14 +7,27 @@
 //	FAKE_CLAUDE_CONFIG_DIRECTORY  overrides the reported configDirectory
 //	FAKE_CLAUDE_EXIT              exit with this code after writing nothing
 //	FAKE_CLAUDE_LOG               append one JSON line per invocation to this file
+//	FAKE_CLAUDE_SPAWN_CHILD       "true" makes __wait start a child that sleeps
+//	FAKE_CLAUDE_IGNORE_SIGNALS    "true" makes __wait ignore interrupts
+//
+// Besides the Claude Code arguments it supports two for process tests:
+//
+//	__wait <dir>   writes <dir>/ready, then waits for an interrupt or
+//	               SIGTERM, writes <dir>/signal and exits 0
+//	__sleep        sleeps for a minute
 package main
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
+	"os/exec"
+	"os/signal"
 	"path/filepath"
 	"strconv"
+	"syscall"
+	"time"
 )
 
 // Invocation is one recorded call. testenv decodes the same shape.
@@ -46,6 +59,11 @@ func run(args []string) int {
 	switch {
 	case len(args) == 1 && args[0] == "--version":
 		fmt.Println("2.1.354 (Claude Code)")
+		return 0
+	case len(args) == 2 && args[0] == "__wait":
+		return wait(args[1])
+	case len(args) == 1 && args[0] == "__sleep":
+		time.Sleep(time.Minute)
 		return 0
 	case len(args) >= 2 && args[0] == "auth" && args[1] == "status":
 		return authStatus(configDir, configDirSet)
@@ -93,4 +111,53 @@ func record(inv Invocation) error {
 	}
 	defer f.Close()
 	return json.NewEncoder(f).Encode(inv)
+}
+
+// wait is a long-running Claude for the process tests.
+func wait(dir string) int {
+	sig := make(chan os.Signal, 1)
+	if os.Getenv("FAKE_CLAUDE_IGNORE_SIGNALS") == "true" {
+		signal.Ignore(os.Interrupt, syscall.SIGTERM)
+	} else {
+		signal.Notify(sig, os.Interrupt, syscall.SIGTERM)
+	}
+	if os.Getenv("FAKE_CLAUDE_SPAWN_CHILD") == "true" {
+		self, err := os.Executable()
+		if err != nil {
+			fmt.Fprintf(os.Stderr, "fakeclaude: %v\n", err)
+			return 3
+		}
+		child := exec.Command(self, "__sleep")
+		if err := child.Start(); err != nil {
+			fmt.Fprintf(os.Stderr, "fakeclaude: start child: %v\n", err)
+			return 3
+		}
+		if err := writeFile(filepath.Join(dir, "child.pid"), strconv.Itoa(child.Process.Pid)); err != nil {
+			return 3
+		}
+	}
+	if err := writeFile(filepath.Join(dir, "ready"), strconv.Itoa(os.Getpid())); err != nil {
+		return 3
+	}
+	select {
+	case <-sig:
+		if err := writeFile(filepath.Join(dir, "signal"), "received"); err != nil {
+			return 3
+		}
+		return 0
+	case <-time.After(time.Minute):
+		return 4
+	}
+}
+
+// writeFile writes atomically, so a reader never sees half a file.
+func writeFile(path, data string) error {
+	tmp := path + ".tmp"
+	if err := os.WriteFile(tmp, []byte(data), 0o600); err == nil {
+		if err = os.Rename(tmp, path); err == nil {
+			return nil
+		}
+	}
+	fmt.Fprintf(os.Stderr, "fakeclaude: cannot write %s\n", path)
+	return errors.New("write failed")
 }
