@@ -67,7 +67,7 @@ policy:
 		"CFG-001  ~/.client-ai/projects/broken.yaml",
 		"en 5 archivos",
 	} {
-		if !strings.Contains(res.out, want) {
+		if !strings.Contains(res.out, filepath.FromSlash(want)) {
 			t.Errorf("output does not contain %q", want)
 		}
 	}
@@ -105,7 +105,7 @@ func TestDoctorAllGood(t *testing.T) {
 	}
 	for _, want := range []string{"Todo en orden", "Instancia personal (personal)", "Instancia work (acme)",
 		"sesión iniciada en ~/.claude-work", "proyectos registrados: 1", "Git"} {
-		if !strings.Contains(res.out, want) {
+		if !strings.Contains(res.out, filepath.FromSlash(want)) {
 			t.Errorf("output does not contain %q", want)
 		}
 	}

@@ -166,8 +166,12 @@ func snapshot(t *testing.T, root string) map[string]fileState {
 		if err != nil {
 			return err
 		}
-		st := fileState{mode: info.Mode(), modTime: info.ModTime().UnixNano()}
+		st := fileState{mode: info.Mode()}
+		// A directory's own time is not compared: on Windows the time
+		// that WalkDir reads lags behind and changes without any write.
+		// Added or removed entries show up as paths anyway.
 		if info.Mode().IsRegular() {
+			st.modTime = info.ModTime().UnixNano()
 			data, err := os.ReadFile(p)
 			if err != nil {
 				return err

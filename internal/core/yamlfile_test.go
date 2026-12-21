@@ -209,7 +209,8 @@ func TestDiagnosticFormat(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			if got := tt.d.Location(tt.home); got != filepath.FromSlash(tt.want) {
+			// Paths outside home are shown as written.
+			if got := tt.d.Location(tt.home); got != tt.want {
 				t.Errorf("Location = %s, want %s", got, tt.want)
 			}
 		})

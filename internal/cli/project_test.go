@@ -238,7 +238,7 @@ func TestProjectListAndInfo(t *testing.T) {
 	}
 
 	res = runCLI(t, Deps{}, "project", "info", "api")
-	for _, want := range []string{"acme", "github.com/acme/api", "Instancia", "work", "profiles/acme.yaml"} {
+	for _, want := range []string{"acme", "github.com/acme/api", "Instancia", "work", filepath.FromSlash("profiles/acme.yaml")} {
 		if !strings.Contains(res.out, want) {
 			t.Errorf("info does not contain %q:\n%s", want, res.out)
 		}

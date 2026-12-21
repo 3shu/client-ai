@@ -109,7 +109,7 @@ func TestReopenKeepsData(t *testing.T) {
 	if err := s.Migrate(ctx); err != nil {
 		t.Fatal(err)
 	}
-	if err := s.UpsertProject(ctx, Project{ID: "my-app", Path: "/src/my-app"}); err != nil {
+	if err := s.UpsertProject(ctx, Project{ID: "my-app", Path: src("my-app")}); err != nil {
 		t.Fatal(err)
 	}
 	s.Close()
@@ -295,24 +295,24 @@ func TestUpsertProject(t *testing.T) {
 		p       Project
 		wantErr string
 	}{
-		{"personal", Project{ID: "notes", Path: "/src/notes"}, ""},
-		{"organization", Project{ID: "api", Organization: "acme", Path: "/src/api", Remote: "github.com/acme/api"}, ""},
-		{"same-scope dependency", Project{ID: "web", Organization: "acme", Path: "/src/web", DependsOn: []string{"api"}}, ""},
-		{"unknown organization", Project{ID: "x", Organization: "initech", Path: "/src/x"}, "FOREIGN KEY"},
-		{"missing dependency", Project{ID: "y", Organization: "acme", Path: "/src/y", DependsOn: []string{"ghost"}}, "FOREIGN KEY"},
-		{"dependency in another organization", Project{ID: "z", Organization: "globex", Path: "/src/z", DependsOn: []string{"api"}}, "same scope"},
-		{"personal depends on organization", Project{ID: "w", Path: "/src/w", DependsOn: []string{"api"}}, "same scope"},
-		{"organization depends on personal", Project{ID: "v", Organization: "acme", Path: "/src/v", DependsOn: []string{"notes"}}, "same scope"},
-		{"self dependency", Project{ID: "u", Path: "/src/u", DependsOn: []string{"u"}}, "sí mismo"},
-		{"repeated dependency", Project{ID: "u", Organization: "acme", Path: "/src/u", DependsOn: []string{"api", "api"}}, "repetida"},
-		{"duplicate path", Project{ID: "copy", Path: "/src/notes"}, "UNIQUE"},
+		{"personal", Project{ID: "notes", Path: src("notes")}, ""},
+		{"organization", Project{ID: "api", Organization: "acme", Path: src("api"), Remote: "github.com/acme/api"}, ""},
+		{"same-scope dependency", Project{ID: "web", Organization: "acme", Path: src("web"), DependsOn: []string{"api"}}, ""},
+		{"unknown organization", Project{ID: "x", Organization: "initech", Path: src("x")}, "FOREIGN KEY"},
+		{"missing dependency", Project{ID: "y", Organization: "acme", Path: src("y"), DependsOn: []string{"ghost"}}, "FOREIGN KEY"},
+		{"dependency in another organization", Project{ID: "z", Organization: "globex", Path: src("z"), DependsOn: []string{"api"}}, "same scope"},
+		{"personal depends on organization", Project{ID: "w", Path: src("w"), DependsOn: []string{"api"}}, "same scope"},
+		{"organization depends on personal", Project{ID: "v", Organization: "acme", Path: src("v"), DependsOn: []string{"notes"}}, "same scope"},
+		{"self dependency", Project{ID: "u", Path: src("u"), DependsOn: []string{"u"}}, "sí mismo"},
+		{"repeated dependency", Project{ID: "u", Organization: "acme", Path: src("u"), DependsOn: []string{"api", "api"}}, "repetida"},
+		{"duplicate path", Project{ID: "copy", Path: src("notes")}, "UNIQUE"},
 		{"relative path", Project{ID: "rel", Path: "src/rel"}, "no es absoluta"},
-		{"invalid id", Project{ID: "My App", Path: "/src/my-app"}, "invalid identifier"},
-		{"organization personal", Project{ID: "p", Organization: "personal", Path: "/src/p"}, "no lleva organización"},
-		{"scope change with dependents", Project{ID: "api", Organization: "globex", Path: "/src/api"}, "cannot change the scope"},
-		{"scope change of a dependent", Project{ID: "web", Organization: "globex", Path: "/src/web"}, ""},
-		{"update path and remote", Project{ID: "notes", Path: "/src/notes-2", Remote: "github.com/me/notes"}, ""},
-		{"replace dependencies", Project{ID: "api", Organization: "acme", Path: "/src/api", Remote: "github.com/acme/api", DependsOn: []string{"sdk"}}, "FOREIGN KEY"},
+		{"invalid id", Project{ID: "My App", Path: src("my-app")}, "invalid identifier"},
+		{"organization personal", Project{ID: "p", Organization: "personal", Path: src("p")}, "no lleva organización"},
+		{"scope change with dependents", Project{ID: "api", Organization: "globex", Path: src("api")}, "cannot change the scope"},
+		{"scope change of a dependent", Project{ID: "web", Organization: "globex", Path: src("web")}, ""},
+		{"update path and remote", Project{ID: "notes", Path: src("notes-2"), Remote: "github.com/me/notes"}, ""},
+		{"replace dependencies", Project{ID: "api", Organization: "acme", Path: src("api"), Remote: "github.com/acme/api", DependsOn: []string{"sdk"}}, "FOREIGN KEY"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -325,9 +325,9 @@ func TestUpsertProject(t *testing.T) {
 		t.Fatal(err)
 	}
 	want := []Project{
-		{ID: "api", Organization: "acme", Path: "/src/api", Remote: "github.com/acme/api"},
-		{ID: "notes", Path: "/src/notes-2", Remote: "github.com/me/notes"},
-		{ID: "web", Organization: "globex", Path: "/src/web"},
+		{ID: "api", Organization: "acme", Path: src("api"), Remote: "github.com/acme/api"},
+		{ID: "notes", Path: src("notes-2"), Remote: "github.com/me/notes"},
+		{ID: "web", Organization: "globex", Path: src("web")},
 	}
 	if !reflect.DeepEqual(got, want) {
 		t.Fatalf("projects =\n%+v\nwant\n%+v", got, want)
@@ -338,9 +338,9 @@ func TestUpsertProjectReplacesDependencies(t *testing.T) {
 	ctx := context.Background()
 	s := openMigrated(t)
 	for _, p := range []Project{
-		{ID: "a", Path: "/src/a"},
-		{ID: "b", Path: "/src/b"},
-		{ID: "c", Path: "/src/c", DependsOn: []string{"b", "a"}},
+		{ID: "a", Path: src("a")},
+		{ID: "b", Path: src("b")},
+		{ID: "c", Path: src("c"), DependsOn: []string{"b", "a"}},
 	} {
 		if err := s.UpsertProject(ctx, p); err != nil {
 			t.Fatal(err)
@@ -351,7 +351,7 @@ func TestUpsertProjectReplacesDependencies(t *testing.T) {
 		t.Fatalf("dependencies = %v, want %v (sorted)", got.DependsOn, want)
 	}
 
-	if err := s.UpsertProject(ctx, Project{ID: "c", Path: "/src/c", DependsOn: []string{"b"}}); err != nil {
+	if err := s.UpsertProject(ctx, Project{ID: "c", Path: src("c"), DependsOn: []string{"b"}}); err != nil {
 		t.Fatal(err)
 	}
 	if got := projectByID(t, s, "c"); !reflect.DeepEqual(got.DependsOn, []string{"b"}) {
@@ -359,7 +359,7 @@ func TestUpsertProjectReplacesDependencies(t *testing.T) {
 	}
 
 	// A failed update leaves the previous dependencies in place.
-	if err := s.UpsertProject(ctx, Project{ID: "c", Path: "/src/c", DependsOn: []string{"ghost"}}); err == nil {
+	if err := s.UpsertProject(ctx, Project{ID: "c", Path: src("c"), DependsOn: []string{"ghost"}}); err == nil {
 		t.Fatal("dependency on a missing project accepted")
 	}
 	if got := projectByID(t, s, "c"); !reflect.DeepEqual(got.DependsOn, []string{"b"}) {
@@ -441,3 +441,6 @@ func TestOpenReadOnly(t *testing.T) {
 		t.Fatal("a read-only store accepted a write")
 	}
 }
+
+// src returns an absolute repository path on every system.
+func src(name string) string { return filepath.Join(testenv.Home(), "src", name) }
