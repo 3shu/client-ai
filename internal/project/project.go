@@ -26,7 +26,7 @@ type Project struct {
 	Organization  string
 	RepositoryURL string // as written
 	Remote        string // RepositoryURL normalized; empty if absent
-	Artifacts     string // repository (default) or local
+	Artifacts     string // repository, local or empty: not asked yet
 	Type          string
 	Language      string
 	Database      string
@@ -54,7 +54,7 @@ var (
 	topKeys     = []string{"schema_version", "project", "policy", "preferences", "conventions"}
 	projectKeys = []string{"id", "path", "organization", "repository_url", "artifacts",
 		"type", "language", "database", "default_branch", "risk", "depends_on", "test_command"}
-	artifactValues = []string{"repository", "local"}
+	artifactValues = []string{ArtifactsRepository, ArtifactsLocal}
 	riskValues     = []string{"low", "medium", "high"}
 )
 
@@ -259,7 +259,7 @@ func (l *fileLoader) load() (Project, bool) {
 	if root == nil {
 		return Project{}, false
 	}
-	p := Project{File: l.file, Root: root, Artifacts: "repository"}
+	p := Project{File: l.file, Root: root}
 	scope := policy.Scope{Layer: policy.LayerProject}
 	identityOK := false
 	hasProject := false

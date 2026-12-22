@@ -50,14 +50,19 @@ func hookUserPrompt(ctx context.Context, d Deps, store *storage.Store, state hoo
 		}
 		return store.AgentStopped(ctx, id, m[1], d.now())
 	}
-	c := orchestrator.Classify(*in.Prompt)
+	// What client-ai writes before a resumed task is not part of it.
+	request := *in.Prompt
+	if state.Opening != "" {
+		request = strings.TrimPrefix(request, state.Opening)
+	}
+	c := orchestrator.Classify(request)
 	inForce, err := store.BeginRequest(ctx, id, d.now(), c)
 	if err != nil {
 		return err
 	}
 	text := state.Subagents.Request(c, inForce)
 	// Without the memory the message still gets its profile.
-	found, err := store.SearchMemories(ctx, state.Scope, state.Project, memory.Confirmed, memory.Query(*in.Prompt), maxRecalled)
+	found, err := store.SearchMemories(ctx, state.Scope, state.Project, memory.Confirmed, memory.Query(request), maxRecalled)
 	if err != nil {
 		fmt.Fprintln(errOut, err)
 	}

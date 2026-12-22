@@ -22,13 +22,20 @@ func loadEffective(ctx context.Context, d Deps, st *state, id, dir string, task 
 	if err != nil || diags.HasErrors() {
 		return p, nil, diags, err
 	}
+	eff, diags, err := resolvePolicy(d, st, p, task)
+	return p, eff, diags, err
+}
+
+// resolvePolicy returns the policy of a project already identified.
+func resolvePolicy(d Deps, st *state, p project.Project, task *policy.Values) (*policy.Effective, core.Diagnostics, error) {
 	file, err := st.paths.ProfileFile(p.Scope())
 	if err != nil {
-		return p, nil, nil, err
+		return nil, nil, err
 	}
+	var diags core.Diagnostics
 	in := policy.Input{Root: st.paths.Root, Project: p.ID, Scope: p.Scope(), Now: d.now(), Task: task}
 	if in.Profile, diags = policy.LoadProfile(file); diags.HasErrors() {
-		return p, nil, diags, nil
+		return nil, diags, nil
 	}
 	in.Repository = policy.NewValues(policy.LayerProject)
 	in.Repository.Add(p.File, p.Root)
@@ -37,14 +44,14 @@ func loadEffective(ctx context.Context, d Deps, st *state, id, dir string, task 
 		for name, root := range org.Files {
 			file, err := st.paths.OrganizationFile(org.ID, name)
 			if err != nil {
-				return p, nil, nil, err
+				return nil, nil, err
 			}
 			in.Organization.Add(file, root)
 		}
 		in.Exceptions = org.Exceptions
 	}
 	eff, diags := policy.Resolve(in)
-	return p, eff, diags, nil
+	return eff, diags, nil
 }
 
 // identify returns the project of a repository. confirm is that of

@@ -1,0 +1,409 @@
+package cli
+
+import (
+	"bufio"
+	"context"
+	"errors"
+	"fmt"
+	"io"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/spf13/cobra"
+
+	"github.com/3shu/client-ai/internal/core"
+	"github.com/3shu/client-ai/internal/memory"
+	"github.com/3shu/client-ai/internal/platform"
+	"github.com/3shu/client-ai/internal/policy"
+	"github.com/3shu/client-ai/internal/project"
+	"github.com/3shu/client-ai/internal/session"
+	"github.com/3shu/client-ai/internal/storage"
+	"github.com/3shu/client-ai/internal/workflow"
+)
+
+func newWorkflowCmd(d Deps) *cobra.Command {
+	cmd := &cobra.Command{
+		Use:   "workflow",
+		Short: "Consulta, verifica y cierra las tareas del proyecto",
+		Long: `Las tareas se crean con client-ai start --task y se retoman con client-ai start --resume. Una tarea
+se cierra solo si las pruebas del proyecto pasan con el código actual, y las ejecuta una persona.`,
+		Args: cobra.NoArgs,
+		RunE: func(cmd *cobra.Command, _ []string) error { return cmd.Help() },
+	}
+	// onTask runs f with an open task and the policy of its project.
+	onTask := func(f func(context.Context, Deps, *bufio.Reader, io.Writer, *storage.Store, project.Project, *policy.Effective, string, storage.Task) error) func(*cobra.Command, []string) error {
+		return func(cmd *cobra.Command, args []string) error {
+			id, err := strconv.ParseInt(strings.TrimPrefix(args[0], "#"), 10, 64)
+			if err != nil || id < 1 {
+				return fmt.Errorf("%q no es el número de una tarea; consúltalo con client-ai workflow list", args[0])
+			}
+			return withPolicy(cmd, d, true, func(ctx context.Context, in *bufio.Reader, out io.Writer, s *storage.Store, p project.Project, eff *policy.Effective, root string) error {
+				t, err := openTaskOf(ctx, s, p, id)
+				if err != nil {
+					return err
+				}
+				return f(ctx, d, in, out, s, p, eff, root, t)
+			})
+		}
+	}
+	cmd.AddCommand(&cobra.Command{
+		Use:   "list",
+		Short: "Muestra las tareas abiertas, con su rama y su verificación",
+		Args:  cobra.NoArgs,
+		RunE: func(cmd *cobra.Command, _ []string) error {
+			return withPolicy(cmd, d, false, listTasks)
+		},
+	}, &cobra.Command{
+		Use:   "verify <número>",
+		Short: "Ejecuta las pruebas del proyecto y, si pasan, ofrece cerrar la tarea",
+		Long: `Ejecuta project.test_command en la raíz del repositorio, sin shell y fuera del sandbox, con tus
+permisos. Guarda el resultado, no la salida. Si el proyecto no lo define, pide qué comprobaste.`,
+		Args: cobra.ExactArgs(1),
+		RunE: onTask(verifyTask),
+	}, &cobra.Command{
+		Use:   "drop <número>",
+		Short: "Descarta una tarea sin borrar su documento",
+		Args:  cobra.ExactArgs(1),
+		RunE: onTask(func(ctx context.Context, d Deps, in *bufio.Reader, out io.Writer, s *storage.Store, p project.Project, _ *policy.Effective, _ string, t storage.Task) error {
+			return dropTask(ctx, d, in, out, s, p, t)
+		}),
+	})
+	return cmd
+}
+
+// withPolicy adds to withProject the policy and the root of the working tree.
+func withPolicy(cmd *cobra.Command, d Deps, write bool, f func(context.Context, *bufio.Reader, io.Writer, *storage.Store, project.Project, *policy.Effective, string) error) error {
+	return withProject(cmd, d, write, func(ctx context.Context, in *bufio.Reader, out io.Writer, st *state, s *storage.Store, p project.Project) error {
+		eff, diags, err := resolvePolicy(d, st, p, nil)
+		if err != nil {
+			return err
+		}
+		if eff == nil {
+			fmt.Fprint(cmd.ErrOrStderr(), diags.Format(st.home))
+			return errReported
+		}
+		dir, err := os.Getwd()
+		if err != nil {
+			return fmt.Errorf("no se pudo leer la carpeta actual: %w", err)
+		}
+		root, err := d.git().TopLevel(ctx, dir)
+		if err != nil {
+			return err
+		}
+		return f(ctx, in, out, s, p, eff, root)
+	})
+}
+
+func testsRequired(eff *policy.Effective) bool {
+	r, _ := eff.Get("policy.quality.tests_required")
+	return r.Value == true
+}
+
+func listTasks(ctx context.Context, _ *bufio.Reader, out io.Writer, s *storage.Store, p project.Project, eff *policy.Effective, root string) error {
+	l, err := s.OpenTasks(ctx, p.Scope(), p.ID)
+	if err != nil {
+		return err
+	}
+	switch len(l) {
+	case 0:
+		fmt.Fprintf(out, "%s (%s): ninguna tarea abierta\n", p.ID, p.Scope())
+		return nil
+	case 1:
+		fmt.Fprintf(out, "%s (%s): 1 tarea abierta\n", p.ID, p.Scope())
+	default:
+		fmt.Fprintf(out, "%s (%s): %d tareas abiertas\n", p.ID, p.Scope(), len(l))
+	}
+	tree, err := workflow.Fingerprint(ctx, root)
+	if err != nil {
+		return err
+	}
+	for _, t := range l {
+		fmt.Fprintf(out, "\n#%d %s\n    rama %s · %s · %s\n", t.ID, session.Truncate(workflow.Title(t.Text), 120), orDetached(t.Branch),
+			checkText(t.Check, tree, testsRequired(eff)), t.UsedAt.Local().Format(time.DateOnly))
+	}
+	return nil
+}
+
+// checkText says what the last check of a task proves about the current code.
+func checkText(c *storage.Check, tree string, testsRequired bool) string {
+	switch {
+	case c == nil:
+		return "sin verificar"
+	case c.Valid(tree, testsRequired) && c.Manual:
+		return "verificada a mano: " + c.Text
+	case c.Valid(tree, testsRequired):
+		return "verificada con " + c.Text
+	case c.ExitCode != 0:
+		return fmt.Sprintf("sin verificar: %s terminó con código %d", c.Text, c.ExitCode)
+	case c.Tree == tree:
+		return "sin verificar: la política exige pruebas"
+	}
+	return "sin verificar: el código cambió desde la última verificación"
+}
+
+const maxEvidence = 500 // bytes of what a person checked
+
+// verifyTask gets evidence about the current code and offers to close the
+// task with it. It is an error if there is none.
+func verifyTask(ctx context.Context, d Deps, in *bufio.Reader, out io.Writer, s *storage.Store, p project.Project, eff *policy.Effective, root string, t storage.Task) error {
+	var c storage.Check
+	var err error
+	if p.TestCommand == "" {
+		c, err = manualCheck(ctx, in, out, p, eff, root)
+	} else {
+		c, err = runTests(ctx, out, p, eff, root)
+	}
+	if err != nil {
+		return err
+	}
+	c.At = d.now()
+	c.Head = session.Head(ctx, root)
+	if err := s.AddCheck(ctx, p.Scope(), p.ID, t.ID, c); err != nil {
+		return err
+	}
+	switch {
+	case c.ExitCode != 0:
+		fmt.Fprintf(out, "\nTarea #%d   sin verificar: las pruebas terminaron con código %d\n", t.ID, c.ExitCode)
+		return errReported
+	case c.Tree == "":
+		fmt.Fprintf(out, "\nTarea #%d   sin verificar: el código cambió mientras se ejecutaban las pruebas. Si ellas crean archivos, añádelos al .gitignore\n", t.ID)
+		return errReported
+	}
+	fmt.Fprintf(out, "\nTarea #%d   %s\n", t.ID, checkText(&c, c.Tree, testsRequired(eff)))
+	if !confirm(in, out, "¿Cerrar la tarea?") {
+		fmt.Fprintf(out, "La tarea #%d sigue abierta.\n", t.ID)
+		return nil
+	}
+	// The code may have changed while the question waited.
+	tree, err := workflow.Fingerprint(ctx, root)
+	if err != nil {
+		return err
+	}
+	if err := s.CloseTask(ctx, p.Scope(), p.ID, t.ID, d.now(), tree, testsRequired(eff)); err != nil {
+		return err
+	}
+	fmt.Fprintf(out, "Tarea #%d cerrada.\n", t.ID)
+	return nil
+}
+
+// runTests runs project.test_command as the person who asked for it.
+func runTests(ctx context.Context, out io.Writer, p project.Project, eff *policy.Effective, root string) (storage.Check, error) {
+	c := storage.Check{Text: p.TestCommand}
+	if r, _ := eff.Get("policy.permissions.execute"); r.Value != "allow" && r.Value != "ask" {
+		return c, errors.New("la política no permite ejecutar comandos en este proyecto (permissions.execute: deny): no se puede verificar la tarea")
+	}
+	args, err := workflow.ParseCommand(p.TestCommand)
+	if err != nil {
+		return c, fmt.Errorf("%w\n  Corrige project.test_command en %s", err, p.File)
+	}
+	before, err := workflow.Fingerprint(ctx, root)
+	if err != nil {
+		return c, err
+	}
+	program := args[0]
+	if filepath.Base(program) != program && !filepath.IsAbs(program) {
+		program = filepath.Join(root, program)
+	}
+	cmd := exec.CommandContext(ctx, program, args[1:]...)
+	cmd.Dir = root
+	fmt.Fprintf(out, "Ejecutando %s\n\n", p.TestCommand)
+	started := time.Now()
+	c.ExitCode, err = platform.RunInteractive(cmd)
+	c.Duration = time.Since(started)
+	if err != nil {
+		return c, fmt.Errorf("no se pudo ejecutar %s: %w\n  Revisa project.test_command en %s", p.TestCommand, err, p.File)
+	}
+	after, err := workflow.Fingerprint(ctx, root)
+	if err != nil {
+		return c, err
+	}
+	if after == before {
+		c.Tree = after
+	}
+	return c, nil
+}
+
+// manualCheck asks what the person checked, in a project without tests.
+func manualCheck(ctx context.Context, in *bufio.Reader, out io.Writer, p project.Project, eff *policy.Effective, root string) (storage.Check, error) {
+	c := storage.Check{Manual: true}
+	if testsRequired(eff) {
+		return c, fmt.Errorf("la política exige pruebas (quality.tests_required) y el proyecto no las define: añade project.test_command en %s", p.File)
+	}
+	fmt.Fprint(out, "Este proyecto no define project.test_command. ¿Qué comprobaste? (Enter para cancelar): ")
+	line, _ := in.ReadString('\n')
+	if c.Text = memory.Clean(line); c.Text == "" {
+		return c, errors.New("sin evidencia, la tarea queda sin verificar")
+	}
+	if memory.HasSecret(c.Text) {
+		return c, errors.New("el texto parece contener un secreto: no se guarda")
+	}
+	c.Text = session.Truncate(c.Text, maxEvidence)
+	var err error
+	c.Tree, err = workflow.Fingerprint(ctx, root)
+	return c, err
+}
+
+func dropTask(ctx context.Context, d Deps, in *bufio.Reader, out io.Writer, s *storage.Store, p project.Project, t storage.Task) error {
+	fmt.Fprintf(out, "#%d %s\n", t.ID, session.Truncate(workflow.Title(t.Text), 120))
+	if !confirm(in, out, "¿Descartarla? No se podrá retomar; su documento no se borra") {
+		fmt.Fprintln(out, "No se descartó.")
+		return nil
+	}
+	if err := s.DropTask(ctx, p.Scope(), p.ID, t.ID, d.now()); err != nil {
+		return err
+	}
+	fmt.Fprintf(out, "Tarea #%d descartada.\n", t.ID)
+	return nil
+}
+
+// endTask shows how a task is left when its session ends and, if ask, offers
+// to verify or drop it. Nothing here changes the result of start.
+func endTask(ctx context.Context, d Deps, out, errOut io.Writer, s *storage.Store, p project.Project, eff *policy.Effective, root string, id int64, ask bool) {
+	warn := func(err error) {
+		if err != nil && !errors.Is(err, errReported) {
+			fmt.Fprintf(errOut, "AVISO  %v\n", err)
+		}
+	}
+	t, err := s.Task(ctx, p.Scope(), p.ID, id)
+	if err != nil || t.State != storage.TaskOpen { // closed meanwhile in another terminal
+		warn(err)
+		return
+	}
+	if !ask {
+		fmt.Fprintf(out, "Tarea #%d   sigue abierta (client-ai start --resume %d)\n", id, id)
+		return
+	}
+	tree, err := workflow.Fingerprint(ctx, root)
+	warn(err)
+	with := ""
+	if p.TestCommand != "" {
+		with = " con `" + p.TestCommand + "`"
+	}
+	fmt.Fprintf(out, "\nTarea #%d   %s\n[v]erificar ahora%s, [d]escartar la tarea, Enter para dejarla abierta: ", id, checkText(t.Check, tree, testsRequired(eff)), with)
+	in := bufio.NewReader(d.In)
+	line, err := in.ReadString('\n')
+	if err != nil {
+		fmt.Fprintln(out)
+	}
+	switch strings.ToLower(strings.TrimSpace(line)) {
+	case "v", "verificar":
+		warn(verifyTask(ctx, d, in, out, s, p, eff, root, t))
+	case "d", "descartar":
+		warn(dropTask(ctx, d, in, out, s, p, t))
+	default:
+		fmt.Fprintf(out, "La tarea #%d sigue abierta: client-ai start --resume %d\n", id, id)
+	}
+}
+
+func openMigrated(ctx context.Context, paths core.Paths) (*storage.Store, error) {
+	s, err := storage.Open(paths.Database())
+	if err != nil {
+		return nil, err
+	}
+	if err := s.Migrate(ctx); err != nil {
+		s.Close()
+		return nil, err
+	}
+	return s, nil
+}
+
+// openTaskOf returns a task of the project that can still be worked on.
+func openTaskOf(ctx context.Context, s *storage.Store, p project.Project, id int64) (storage.Task, error) {
+	t, err := s.Task(ctx, p.Scope(), p.ID, id)
+	switch {
+	case errors.Is(err, storage.ErrNoTask):
+		return t, fmt.Errorf("%s (%s) no tiene una tarea #%d; consúltalas con client-ai workflow list", p.ID, p.Scope(), id)
+	case err != nil:
+		return t, err
+	case t.State == storage.TaskClosed:
+		return t, fmt.Errorf("la tarea #%d ya está cerrada; crea otra con client-ai start --task", id)
+	case t.State == storage.TaskDropped:
+		return t, fmt.Errorf("la tarea #%d se descartó; crea otra con client-ai start --task", id)
+	}
+	return t, nil
+}
+
+// prepareDocuments leaves the repository ready for the documents of the tasks
+// as the person decided, and asks the first time. ok is false if Claude could
+// not write them. The lines are for the start of the session.
+func prepareDocuments(ctx context.Context, in io.Reader, out io.Writer, p *project.Project, eff *policy.Effective, root string) (ok bool, lines []string, err error) {
+	if r, _ := eff.Get("policy.permissions.write"); r.Value == "deny" {
+		return false, nil, nil
+	}
+	if p.Artifacts == "" {
+		answer, err := askArtifacts(in, out)
+		if err != nil {
+			return false, nil, err
+		}
+		if err := project.SetArtifacts(p.File, answer); err != nil {
+			return false, nil, err
+		}
+		p.Artifacts = answer
+	}
+	if p.Artifacts == project.ArtifactsRepository {
+		lines = []string{workflow.WorkDir + "/, versionados con el repositorio"}
+		ignored, err := workflow.Ignored(ctx, root)
+		if ignored {
+			lines = append(lines, "AVISO: el repositorio los ignora, así que no se versionarán; revisa su .gitignore o cambia project.artifacts")
+		}
+		return true, lines, err
+	}
+	added, err := workflow.Ignore(ctx, root)
+	if err != nil {
+		return false, nil, err
+	}
+	line := workflow.WorkDir + "/ sin versionar"
+	if added {
+		line += "; se añadió /.client-ai/ al .gitignore"
+	}
+	lines = []string{line}
+	versioned, err := workflow.Versioned(ctx, root)
+	if versioned {
+		lines = append(lines, "AVISO: Git ya versiona archivos de .client-ai; para que deje de hacerlo, ejecuta git rm -r --cached .client-ai y confirma el cambio")
+	}
+	return true, lines, err
+}
+
+// askArtifacts has no default answer: without one there is no session.
+func askArtifacts(in io.Reader, out io.Writer) (string, error) {
+	fmt.Fprint(out, `Claude puede guardar el avance de cada tarea en .client-ai/work/, dentro de este repositorio.
+¿Quieres versionar esos documentos con Git?
+  [s] sí: se confirman con el código y los ve quien tenga acceso al repositorio
+  [n] no: se quedan en esta computadora y se añade /.client-ai/ al .gitignore
+`)
+	r := bufio.NewReader(in)
+	for {
+		fmt.Fprint(out, "Respuesta [s/n]: ")
+		line, err := r.ReadString('\n')
+		switch strings.ToLower(strings.TrimSpace(line)) {
+		case "s", "si", "sí":
+			return project.ArtifactsRepository, nil
+		case "n", "no":
+			return project.ArtifactsLocal, nil
+		}
+		if err != nil {
+			fmt.Fprintln(out)
+			return "", errors.New("falta decidir si los documentos de las tareas se versionan")
+		}
+	}
+}
+
+func orDetached(branch string) string {
+	if branch == "" {
+		return "ninguna (HEAD separado)"
+	}
+	return branch
+}
+
+func printOpenTasks(ctx context.Context, out, errOut io.Writer, s *storage.Store, p project.Project) {
+	l, err := s.OpenTasks(ctx, p.Scope(), p.ID)
+	if err != nil {
+		fmt.Fprintf(errOut, "AVISO  %v\n", err)
+	} else if len(l) > 0 {
+		fmt.Fprintf(out, "Tareas     %s (client-ai workflow list)\n", plural(len(l), "abierta"))
+	}
+}

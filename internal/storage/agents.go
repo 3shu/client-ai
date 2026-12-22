@@ -43,6 +43,9 @@ func (s *Store) BeginRequest(ctx context.Context, session string, at time.Time, 
 		if err := tx.QueryRowContext(ctx, `SELECT profile FROM sessions WHERE id = ?`, session).Scan(&p); err != nil {
 			return err
 		}
+		if _, err := tx.ExecContext(ctx, `UPDATE tasks SET profile = max(profile, ?) WHERE id = (SELECT task_id FROM sessions WHERE id = ?)`, int(p), session); err != nil {
+			return err
+		}
 		// The signals and never the text.
 		return audit(ctx, tx, session, at, Event{AuditClassified, map[string]any{"profile": c.Profile.String(), "in_force": p.String(), "signals": append([]string{}, c.Signals...)}})
 	})

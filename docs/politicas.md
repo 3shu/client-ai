@@ -123,7 +123,7 @@ Se puede definir en las capas 2, 3, 4 y 5.
 | `models_by_role.<rol>` | 2, 4, 5 | Igual, rol por rol | `explorer`: `haiku`; `implementer` y `reviewer`: `sonnet`; `architect` y `security_reviewer`: `opus` |
 | `parallel_agents` | 2, 4, 5 | Se recorta al máximo | 3 |
 | `topology` (`auto` o `solo`) | 2, 4, 5 | Se limita a los agentes permitidos | `auto` |
-| `workflow` | 2, 4, 5 | Se añaden los pasos obligatorios | `adaptive` |
+| `workflow` (solo `adaptive`) | 2, 4, 5 | Se añaden los pasos obligatorios | `adaptive` |
 | `tools` | 2, 4, 5 | Se quitan las no autorizadas | Vacía |
 | `language` | 2, 5 | Ninguno | `es` |
 | `output_format` | 2, 5 | Ninguno | `markdown` |
@@ -366,7 +366,7 @@ preferences:
 | `project.path` | Sí | Ruta existente; única entre los proyectos |
 | `project.organization` | Sí | Identificador existente o `null` |
 | `project.repository_url` | No | Se contrasta con el remote |
-| `project.artifacts` | No | `repository` (inicial) o `local` |
+| `project.artifacts` | No | `repository`: los documentos de las tareas se versionan. `local`: quedan en el repositorio sin versionar, con `/.client-ai/` en el `.gitignore`. Si falta, `start` lo pregunta con la primera tarea |
 | `organization.id` | Sí | Igual al nombre de la carpeta; `personal` está reservado |
 | `organization.remotes` | Sí | Al menos un patrón |
 
@@ -382,7 +382,7 @@ Son opcionales y viven en `projects/<id>.yaml`. Describen el repositorio (L269),
 | `project.default_branch` | Texto | Si falta, se usa la que indique Git |
 | `project.risk` | `low`, `medium`, `high` | Dato para clasificar tareas; no reduce la revisión exigida |
 | `project.depends_on` | Lista de `project.id` | Solo proyectos registrados del mismo ámbito; otro valor es `CFG-003` |
-| `project.test_command` | Texto | Se ejecuta según `permissions.execute` |
+| `project.test_command` | Texto | Lo ejecuta `workflow verify`, sin shell; con `permissions.execute: deny` no se ejecuta |
 
 ```yaml
 project:
@@ -619,4 +619,4 @@ El diseño original no dice nada sobre estos puntos; son propuestas:
 - `locked` decide qué convenciones corporativas son obligatorias, porque un programa no puede juzgar si dos textos se contradicen.
 - El comando y la carpeta conservan el nombre `client-ai`, aunque el proyecto se llame sdc-cli.
 
-Tres puntos dependen de decisiones aún abiertas en la [especificación consolidada](https://claude.ai/artifact/Nf5Xi1oFh48okkAda7u47E): el valor inicial de `project.artifacts`, la elección automática del modelo solo con `--task` y el nombre del producto.
+Un punto depende de una decisión aún abierta en la [especificación consolidada](https://claude.ai/artifact/Nf5Xi1oFh48okkAda7u47E): el nombre del producto.

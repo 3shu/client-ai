@@ -218,9 +218,10 @@ func Translate(s Session) Settings {
 	}
 	grant(deny, "mcp__*")     // no server is loaded in week 4
 	grant(deny, "ListAgents") // the other sessions may be of another scope
-	// Only a person approves a memory. A script can hide the command: these
-	// rules come with the sandbox and with the terminal the command requires.
-	for _, c := range []string{"client-ai memory", "client-ai.exe memory"} {
+	// Only a person approves a memory or verifies a task. A script can hide the
+	// command: these rules come with the sandbox and with the terminal the
+	// commands require.
+	for _, c := range []string{"client-ai memory", "client-ai.exe memory", "client-ai workflow", "client-ai.exe workflow"} {
 		grant(deny, commandRules(c)...)
 		grant(deny, commandRules(c+" *")...)
 	}

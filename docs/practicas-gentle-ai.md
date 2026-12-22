@@ -39,5 +39,5 @@ La especificación ya recoge varias: delegar por una razón concreta, congelar l
 
 Pendientes de Mario. No bloquean la semana 4.
 
-- [ ] **Flujo de una funcionalidad nueva (semana 8).** Hoy pide propuesta, especificación, diseño y tareas. Gentle-ai retiró su flujo equivalente (SDD) en la versión 4. Propuesta: un único documento por tarea, y solo cuando haga falta para retomarla.
+- [x] **Flujo de una funcionalidad nueva (semana 8).** Aprobado el 22 de diciembre de 2026. Hoy pide propuesta, especificación, diseño y tareas. Gentle-ai retiró su flujo equivalente (SDD) en la versión 4. Propuesta: un único documento por tarea, y solo cuando haga falta para retomarla.
 - [x] **Reparto por roles (semanas 5 y 6).** Aprobado el 22 de diciembre de 2026. Hoy existen Implementer, Tester y Documenter. Gentle-ai desaconseja dividir así un mismo cambio. Propuesta: un solo agente escribe código, pruebas y documentación de cada unidad; Explorer y los revisores siguen separados.

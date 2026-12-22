@@ -25,10 +25,11 @@ import (
 	"github.com/3shu/client-ai/internal/security"
 	"github.com/3shu/client-ai/internal/session"
 	"github.com/3shu/client-ai/internal/storage"
+	"github.com/3shu/client-ai/internal/workflow"
 )
 
 func newStartCmd(d Deps) *cobra.Command {
-	var model, task string
+	var o startOptions
 	cmd := &cobra.Command{
 		Use:   "start",
 		Short: "Abre Claude Code en este repositorio con su política",
@@ -36,11 +37,13 @@ func newStartCmd(d Deps) *cobra.Command {
 Claude Code de su ámbito con esa configuración. Al terminar guarda un resumen para la sesión
 siguiente. Si algo impide aplicar la política, no abre nada, y nunca usa otra instancia.
 
-Con --task la tarea es el primer mensaje de la sesión y su riesgo elige el modelo. Mientras dura
-la sesión, otros procesos de esta computadora pueden verla: no incluyas secretos.`,
+Con --task la tarea es el primer mensaje de la sesión y su riesgo elige el modelo. Queda registrada
+para retomarla con --resume y cerrarla con client-ai workflow verify. Mientras dura la sesión, otros
+procesos de esta computadora pueden verla: no incluyas secretos.`,
 		Example: `  client-ai start
   client-ai start --model haiku
-  client-ai start --task "Migrar la tabla de sesiones"`,
+  client-ai start --task "Migrar la tabla de sesiones"
+  client-ai start --resume 3`,
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			ctx := cmd.Context()
@@ -48,16 +51,31 @@ la sesión, otros procesos de esta computadora pueden verla: no incluyas secreto
 				ctx = context.Background()
 			}
 			if cmd.Flags().Changed("task") {
-				if err := checkTask(task); err != nil {
+				if err := checkTask(o.task); err != nil {
 					return err
 				}
 			}
-			return runStart(ctx, d, cmd.OutOrStdout(), cmd.ErrOrStderr(), model, task)
+			if cmd.Flags().Changed("resume") {
+				if cmd.Flags().Changed("task") {
+					return errors.New("--resume y --task no se combinan: una retoma una tarea y la otra crea una nueva")
+				}
+				if o.resume < 1 {
+					return errors.New("--resume necesita el número de una tarea; consúltalo con client-ai workflow list")
+				}
+			}
+			return runStart(ctx, d, cmd.OutOrStdout(), cmd.ErrOrStderr(), o)
 		},
 	}
-	cmd.Flags().StringVar(&model, "model", "", "modelo preferido para esta sesión: haiku, sonnet u opus")
-	cmd.Flags().StringVar(&task, "task", "", "tarea con la que empieza la sesión; su riesgo elige el modelo, salvo que uses --model")
+	cmd.Flags().StringVar(&o.model, "model", "", "modelo preferido para esta sesión: haiku, sonnet u opus")
+	cmd.Flags().StringVar(&o.task, "task", "", "tarea con la que empieza la sesión; su riesgo elige el modelo, salvo que uses --model")
+	cmd.Flags().Int64Var(&o.resume, "resume", 0, "número de la tarea que se retoma")
 	return cmd
+}
+
+type startOptions struct {
+	model  string
+	task   string // a new task
+	resume int64  // or the number of one
 }
 
 const maxTask = 8000 // bytes; Windows limits the whole command line to 32 KiB
@@ -88,6 +106,9 @@ type hookState struct {
 	// InstanceDir is where the transcripts of this session are.
 	InstanceDir string              `json:"instance_dir"`
 	Subagents   orchestrator.Limits `json:"subagents"`
+	Guide       string              `json:"guide"`   // of the flows, and what the session knows of its task
+	Task        int64               `json:"task"`    // 0 if it has none
+	Opening     string              `json:"opening"` // what precedes the text of a resumed task in the first message
 }
 
 func sessionsDir(paths core.Paths) string { return filepath.Join(paths.CacheDir(), "sessions") }
@@ -99,12 +120,15 @@ func hookStateFile(paths core.Paths, id string) (string, error) {
 	return filepath.Join(sessionsDir(paths), id+"-state.json"), nil
 }
 
-func runStart(ctx context.Context, d Deps, out, errOut io.Writer, model, task string) error {
-	var class orchestrator.Classification
-	if task != "" {
-		class = orchestrator.Classify(task)
+func runStart(ctx context.Context, d Deps, out, errOut io.Writer, o startOptions) error {
+	if d.In != nil {
+		d.In = bufio.NewReader(d.In) // one for all the answers: it reads ahead
 	}
-	layer, err := modelLayer(model, class.Profile)
+	var class orchestrator.Classification
+	if o.task != "" {
+		class = orchestrator.Classify(o.task)
+	}
+	layer, err := modelLayer(o.model, class.Profile)
 	if err != nil {
 		return err
 	}
@@ -127,7 +151,7 @@ func runStart(ctx context.Context, d Deps, out, errOut io.Writer, model, task st
 		return fmt.Errorf("no se pudo leer la carpeta actual: %w", err)
 	}
 	mismatch := "" // the ID-201 the user accepted
-	p, eff, warnings, err := loadEffective(ctx, d, st, "", dir, layer, func(x core.Diagnostic) bool {
+	p, diags, err := identify(ctx, d, st, "", dir, func(x core.Diagnostic) bool {
 		if !d.Interactive || !confirmRemote(d.In, out, x) {
 			return false
 		}
@@ -137,11 +161,37 @@ func runStart(ctx context.Context, d Deps, out, errOut io.Writer, model, task st
 	if err != nil {
 		return err
 	}
+	if diags.HasErrors() {
+		return stop(diags)
+	}
+	var store *storage.Store
+	var current storage.Task // the one of the session, if it has one
+	noTerminal := errors.New("start necesita una terminal interactiva")
+	if o.resume != 0 {
+		if !d.Interactive {
+			return noTerminal
+		}
+		if store, err = openMigrated(ctx, st.paths); err != nil {
+			return err
+		}
+		defer store.Close()
+		if current, err = openTaskOf(ctx, store, p, o.resume); err != nil {
+			return err
+		}
+		class.Profile = current.Profile
+		if layer, err = modelLayer(o.model, class.Profile); err != nil {
+			return err
+		}
+	}
+	eff, warnings, err := resolvePolicy(d, st, p, layer)
+	if err != nil {
+		return err
+	}
 	if eff == nil {
 		return stop(warnings)
 	}
 	if !d.Interactive {
-		return errors.New("start necesita una terminal interactiva")
+		return noTerminal
 	}
 	root, err := d.git().TopLevel(ctx, dir)
 	if err != nil {
@@ -168,8 +218,45 @@ func runStart(ctx context.Context, d Deps, out, errOut io.Writer, model, task st
 		return fmt.Errorf("no se pudo localizar client-ai para los hooks: %w", err)
 	}
 
+	// Last, so that nobody answers for a session that will not open.
+	documents, documentLines := false, []string(nil)
+	if o.task != "" || current.Document != "" {
+		if documents, documentLines, err = prepareDocuments(ctx, d.In, out, &p, eff, root); err != nil {
+			return fmt.Errorf("%w\n  La sesión no se inició", err)
+		}
+	}
+	if store == nil {
+		if store, err = openMigrated(ctx, st.paths); err != nil {
+			return err
+		}
+		defer store.Close()
+	}
+
 	sandbox := d.sandbox()
 	started := d.now()
+	branch := session.Branch(ctx, root)
+	if o.task != "" {
+		if current, err = store.CreateTask(ctx, p.Scope(), p.ID, o.task, class.Profile, branch, started, func(taken func(string) bool) string {
+			if !documents {
+				return ""
+			}
+			return workflow.Document(started.Local(), o.task, func(path string) bool {
+				_, err := os.Lstat(filepath.Join(root, filepath.FromSlash(path)))
+				return err == nil || taken(path)
+			})
+		}); err != nil {
+			return err
+		}
+	}
+	steps, _ := eff.Get("policy.workflow.required_steps")
+	guide, opening, first := workflow.Guide(steps.Value.([]string), documents), "", o.task
+	if current.ID != 0 {
+		guide += workflow.Context(current.ID, current.Text, current.Document)
+	}
+	if o.resume != 0 {
+		opening = workflow.Resume(current.ID, current.Document)
+		first = opening + current.Text
+	}
 	id := session.NewID(started)
 	pref, _ := eff.Get("preferences.model")
 	chosen := pref.Value.(string)
@@ -177,7 +264,8 @@ func runStart(ctx context.Context, d Deps, out, errOut io.Writer, model, task st
 		ClientDir: st.paths.Root, OtherInstances: others, ExtraDirs: extra, HookProgram: program, Repo: repo})
 	state := hookState{Project: p.ID, Scope: p.Scope(), Root: root, Head: session.Head(ctx, root),
 		Limits: claude.LimitsOf(eff, repo), Context: policyContext(p, eff),
-		InstanceDir: instanceDir(st, inst), Subagents: claude.OrchestratorLimits(eff)}
+		InstanceDir: instanceDir(st, inst), Subagents: claude.OrchestratorLimits(eff),
+		Guide: guide, Task: current.ID, Opening: opening}
 
 	settingsFile, cleanup, err := writeSession(st.paths, id, settings, state)
 	if err != nil {
@@ -185,25 +273,26 @@ func runStart(ctx context.Context, d Deps, out, errOut io.Writer, model, task st
 	}
 	defer cleanup()
 
-	store, err := storage.Open(st.paths.Database())
-	if err != nil {
-		return err
-	}
-	defer store.Close()
-	if err := store.Migrate(ctx); err != nil {
-		return err
-	}
 	// Without its audit record a session does not start.
 	if err := store.BeginSession(ctx, storage.Session{ID: id, Project: p.ID, Scope: p.Scope(), Instance: inst.Name, Model: chosen,
-		PolicyHash: eff.Hash, Profile: class.Profile, StartedAt: started}, auditStart(eff, inst, chosen, sandbox, extra, warnings, mismatch)...); err != nil {
+		PolicyHash: eff.Hash, Profile: class.Profile, StartedAt: started, Task: current.ID}, auditStart(eff, inst, chosen, sandbox, extra, warnings, mismatch)...); err != nil {
 		return err
 	}
 
 	taskLine := ""
-	if task != "" {
-		taskLine = "riesgo " + class.String() + "; " + state.Subagents.BudgetText(class.Profile)
+	if current.ID != 0 {
+		taskLine = fmt.Sprintf("#%d; riesgo %s; %s", current.ID, class, state.Subagents.BudgetText(class.Profile))
 	}
-	printStart(out, st, p, eff, inst, chosen, sandbox, taskLine)
+	printStart(out, st, p, eff, inst, chosen, sandbox, taskLine, state)
+	for _, l := range documentLines {
+		fmt.Fprintf(out, "Documentos %s\n", l)
+	}
+	if o.resume != 0 && branch != current.Branch {
+		fmt.Fprintf(out, "Rama       ahora es %s y la última sesión de la tarea usó %s; client-ai no cambia de rama\n", orDetached(branch), orDetached(current.Branch))
+	}
+	if current.ID == 0 {
+		printOpenTasks(ctx, out, errOut, store, p)
+	}
 	printMemory(ctx, out, errOut, store, p)
 	for _, dir := range extra {
 		fmt.Fprintf(out, "Carpeta    %s (abierta a los comandos)\n", st.display(dir))
@@ -215,7 +304,7 @@ func runStart(ctx context.Context, d Deps, out, errOut io.Writer, model, task st
 		fmt.Fprintf(out, "\n%s\n", warnings.Format(st.home))
 	}
 
-	cmd := exec.CommandContext(ctx, inst.Executable, claude.Args(settingsFile, chosen, claude.Agents(eff), task)...)
+	cmd := exec.CommandContext(ctx, inst.Executable, claude.Args(settingsFile, chosen, claude.Agents(eff), first)...)
 	cmd.Dir, cmd.Env = root, claude.InstanceEnv(os.Environ(), inst)
 	code, runErr := platform.RunInteractive(cmd)
 	if runErr != nil {
@@ -229,6 +318,12 @@ func runStart(ctx context.Context, d Deps, out, errOut io.Writer, model, task st
 	} else if runErr == nil {
 		fmt.Fprintln(out, agentsLine(summary))
 		printMemory(ctx, out, errOut, store, p)
+	}
+	if current.ID != 0 {
+		if err := store.LeaveTask(ctx, p.Scope(), p.ID, current.ID, session.Branch(ctx, root), d.now()); err != nil {
+			fmt.Fprintf(errOut, "AVISO  %v\n", err)
+		}
+		endTask(ctx, d, out, errOut, store, p, eff, root, current.ID, runErr == nil && code == 0)
 	}
 	if runErr != nil {
 		return fmt.Errorf("no se pudo ejecutar Claude Code (%s): %w", inst.Executable, runErr)
@@ -263,13 +358,7 @@ func confirmRemote(in io.Reader, out io.Writer, x core.Diagnostic) bool {
 	if in == nil {
 		return false
 	}
-	fmt.Fprintf(out, "%s\n¿Es el mismo proyecto? El «sí» vale solo para esta sesión y no cambia el registro [s/N]: ", x.Msg)
-	line, _ := bufio.NewReader(in).ReadString('\n')
-	switch strings.ToLower(strings.TrimSpace(line)) {
-	case "s", "si", "sí":
-		return true
-	}
-	return false
+	return confirm(bufio.NewReader(in), out, x.Msg+"\n¿Es el mismo proyecto? El «sí» vale solo para esta sesión y no cambia el registro")
 }
 
 // pickInstance returns the instance of the scope once it is known to work,
@@ -416,13 +505,16 @@ func auditStart(eff *policy.Effective, inst core.ClaudeInstance, model string, s
 	return events
 }
 
-func printStart(out io.Writer, st *state, p project.Project, eff *policy.Effective, inst core.ClaudeInstance, model string, sandbox platform.SandboxInfo, task string) {
+func printStart(out io.Writer, st *state, p project.Project, eff *policy.Effective, inst core.ClaudeInstance, model string, sandbox platform.SandboxInfo, task string, state hookState) {
 	summary := "no hay sesión anterior"
 	// A problem with the memory never stops a session.
-	if s, err := session.Load(st.paths, p.Scope(), p.ID); err != nil {
+	if s, err := lastSummary(st.paths, p.Scope(), p.ID, state.Task, state.Opening != ""); err != nil {
 		summary = "no se carga: " + err.Error()
 	} else if s != "" {
 		summary = "se carga el de la sesión anterior"
+		if state.Opening != "" {
+			summary = "se carga el de la última sesión de la tarea"
+		}
 	}
 	fmt.Fprintf(out, "Proyecto   %s (%s)\nInstancia  %s\n", p.ID, p.Scope(), inst.Name)
 	if task != "" {

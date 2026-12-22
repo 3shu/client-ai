@@ -21,6 +21,7 @@ type Session struct {
 	PolicyHash string
 	Profile    orchestrator.Profile // of --task; Unknown without it
 	StartedAt  time.Time
+	Task       int64 // 0 if it has none
 }
 
 // Kinds of audit event.
@@ -40,9 +41,13 @@ type Event struct {
 // BeginSession records a session and its first events in one transaction.
 func (s *Store) BeginSession(ctx context.Context, x Session, events ...Event) error {
 	return s.inTx(ctx, "registrar la sesión "+x.ID, func(tx *sql.Tx) error {
+		var task any
+		if x.Task != 0 {
+			task = x.Task
+		}
 		if _, err := tx.ExecContext(ctx,
-			`INSERT INTO sessions (id, project_id, scope, instance, model, policy_hash, started_at, profile) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
-			x.ID, x.Project, x.Scope, x.Instance, x.Model, x.PolicyHash, stamp(x.StartedAt), int(x.Profile)); err != nil {
+			`INSERT INTO sessions (id, project_id, scope, instance, model, policy_hash, started_at, profile, task_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+			x.ID, x.Project, x.Scope, x.Instance, x.Model, x.PolicyHash, stamp(x.StartedAt), int(x.Profile), task); err != nil {
 			return err
 		}
 		for _, e := range events {

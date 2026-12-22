@@ -180,6 +180,8 @@ conventions:
 			want: []want{{"CFG-003", 3, 22, ""}}},
 		{name: "unknown workflow step", scope: orgFlows, src: "policy:\n  workflow:\n    required_steps: [deploy]\n",
 			want: []want{{"CFG-003", 3, 22, "verify"}}},
+		{name: "unknown workflow", scope: profile, src: "preferences:\n  workflow: strict\n",
+			want: []want{{"CFG-003", 2, 13, "adaptive"}}},
 		{name: "empty text", scope: profile, src: "preferences:\n  language: \"\"\n",
 			want: []want{{"CFG-003", 2, 13, ""}}},
 		{name: "bad convention id", scope: project, src: "conventions:\n  Commit_Format:\n    rule: x\n",

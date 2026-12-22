@@ -38,7 +38,7 @@ func TestSaveAndLoad(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	got, err := Load(paths, "acme", "api")
+	got, err := Load(paths, "acme", "api", 0)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -62,23 +62,50 @@ func TestLoadIsolation(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, x := range [][2]string{{"personal", "api"}, {"acme", "web"}, {"other", "api"}} {
-		if got, err := Load(paths, x[0], x[1]); got != "" || err != nil {
+		if got, err := Load(paths, x[0], x[1], 0); got != "" || err != nil {
 			t.Errorf("%v: %q, %v", x, got, err)
 		}
 	}
-	from, _ := SummaryFile(paths, "acme", "api")
-	to, _ := SummaryFile(paths, "personal", "api")
+	from, _ := SummaryFile(paths, "acme", "api", 0)
+	to, _ := SummaryFile(paths, "personal", "api", 0)
 	if err := os.MkdirAll(filepath.Dir(to), 0o700); err != nil {
 		t.Fatal(err)
 	}
 	if err := os.Rename(from, to); err != nil {
 		t.Fatal(err)
 	}
-	if got, err := Load(paths, "personal", "api"); got != "" || err == nil {
+	if got, err := Load(paths, "personal", "api", 0); got != "" || err == nil {
 		t.Errorf("moved summary: %q, %v", got, err)
 	}
-	if _, err := Load(paths, "../x", "api"); err == nil {
+	if _, err := Load(paths, "../x", "api", 0); err == nil {
 		t.Error("accepted a scope with a path")
+	}
+}
+
+// Each task keeps its own summary, and the project the last of all.
+func TestSummaryOfTask(t *testing.T) {
+	paths := layout(t)
+	for _, x := range []struct {
+		task int64
+		text string
+	}{{1, "uno"}, {2, "dos"}, {0, "suelta"}} {
+		if err := Save(paths, Summary{Meta: Meta{Project: "api", Scope: "acme", Task: x.task}, Message: x.text}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for task, want := range map[int64]string{0: "suelta", 1: "uno", 2: "dos", 3: ""} {
+		got, err := Load(paths, "acme", "api", task)
+		if err != nil || (want == "") != (got == "") || !strings.Contains(got, want) {
+			t.Errorf("task %d: %q, %v", task, got, err)
+		}
+	}
+	one, _ := SummaryFile(paths, "acme", "api", 1)
+	two, _ := SummaryFile(paths, "acme", "api", 2)
+	if err := os.Rename(one, two); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := Load(paths, "acme", "api", 2); got != "" || err == nil {
+		t.Errorf("the summary of another task: %q, %v", got, err)
 	}
 }
 

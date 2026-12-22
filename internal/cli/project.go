@@ -248,7 +248,11 @@ func newProjectInfoCmd(d Deps) *cobra.Command {
 			} else if f, err := st.paths.ProfileFile(core.PersonalScope); err == nil {
 				row("Perfil", st.display(f))
 			}
-			row("Artefactos", p.Artifacts)
+			if p.Artifacts == "" {
+				row("Artefactos", "sin decidir: se pregunta con la primera tarea")
+			} else {
+				row("Artefactos", p.Artifacts)
+			}
 			row("Tipo", p.Type)
 			row("Lenguaje", p.Language)
 			row("Base de datos", p.Database)

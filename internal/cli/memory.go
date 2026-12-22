@@ -6,13 +6,11 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"os"
 	"strconv"
 	"strings"
 
 	"github.com/spf13/cobra"
 
-	"github.com/3shu/client-ai/internal/core"
 	"github.com/3shu/client-ai/internal/memory"
 	"github.com/3shu/client-ai/internal/project"
 	"github.com/3shu/client-ai/internal/storage"
@@ -113,59 +111,11 @@ func checkMemory(kind, text string) (memory.Proposal, error) {
 	return memory.Proposal{Kind: k, Text: text}, nil
 }
 
-// withMemory runs f with the project of the current folder. Only a person
-// may write: that is why it requires a terminal.
+// withMemory runs f with the memory of the project of the current folder.
 func withMemory(cmd *cobra.Command, d Deps, write bool, f func(context.Context, *bufio.Reader, io.Writer, *storage.Store, project.Project) error) error {
-	if write && (!d.Interactive || d.In == nil) {
-		return fmt.Errorf("memory %s necesita una terminal interactiva", cmd.Name())
-	}
-	ctx := cmd.Context()
-	if ctx == nil {
-		ctx = context.Background()
-	}
-	st, err := loadState(d)
-	if err != nil {
-		return err
-	}
-	dir, err := os.Getwd()
-	if err != nil {
-		return fmt.Errorf("no se pudo leer la carpeta actual: %w", err)
-	}
-	out := cmd.OutOrStdout()
-	var in *bufio.Reader
-	if d.In != nil {
-		in = bufio.NewReader(d.In) // one for all the answers: it reads ahead
-	}
-	p, diags, err := identify(ctx, d, st, "", dir, func(x core.Diagnostic) bool {
-		return d.Interactive && in != nil && confirmRemote(in, out, x)
+	return withProject(cmd, d, write, func(ctx context.Context, in *bufio.Reader, out io.Writer, _ *state, s *storage.Store, p project.Project) error {
+		return f(ctx, in, out, s, p)
 	})
-	if err != nil {
-		return err
-	}
-	if diags.HasErrors() {
-		fmt.Fprint(cmd.ErrOrStderr(), diags.Format(st.home))
-		return errReported
-	}
-	open := storage.OpenReadOnly
-	if write {
-		open = storage.Open
-	}
-	s, err := open(st.paths.Database())
-	if err != nil {
-		return err
-	}
-	defer s.Close()
-	if write {
-		err = s.Migrate(ctx)
-	} else if v, verr := s.Version(ctx); verr != nil {
-		err = verr
-	} else if v < storage.LatestVersion() {
-		err = errors.New("la base de datos es de una versión anterior: ejecuta client-ai init para actualizarla")
-	}
-	if err != nil {
-		return err
-	}
-	return f(ctx, in, out, s, p)
 }
 
 var stateNames = map[memory.State]string{memory.Candidate: " · por aprobar", memory.Rejected: " · rechazada", memory.Replaced: " · reemplazada"}
@@ -278,11 +228,7 @@ func removeMemory(ctx context.Context, in *bufio.Reader, out io.Writer, s *stora
 			continue
 		}
 		printEntry(out, e)
-		fmt.Fprint(out, "¿Borrarla? No se puede deshacer [s/N]: ")
-		line, _ := in.ReadString('\n')
-		switch strings.ToLower(strings.TrimSpace(line)) {
-		case "s", "si", "sí":
-		default:
+		if !confirm(in, out, "¿Borrarla? No se puede deshacer") {
 			fmt.Fprintln(out, "No se borró.")
 			return nil
 		}

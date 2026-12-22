@@ -12,6 +12,7 @@ import (
 
 	"github.com/3shu/client-ai/internal/core"
 	"github.com/3shu/client-ai/internal/memory"
+	"github.com/3shu/client-ai/internal/project"
 	"github.com/3shu/client-ai/internal/storage"
 )
 
@@ -50,6 +51,9 @@ func TestMemoryAcrossSessions(t *testing.T) {
 	home, paths := startHome(t)
 	if res := runCLI(t, Deps{}, "project", "add", gitRepo(t, home, "web", "git@github.com:acme/web.git"), "--org", "acme"); res.code != 0 {
 		t.Fatal(res.err)
+	}
+	if err := project.SetArtifacts(filepath.Join(paths.ProjectsDir(), "web.yaml"), project.ArtifactsRepository); err != nil {
+		t.Fatal(err)
 	}
 	watched := []string{repoDir(t, paths, "api"), filepath.Join(home, ".claude"), filepath.Join(home, ".claude-work")}
 	var before []map[string]fileState

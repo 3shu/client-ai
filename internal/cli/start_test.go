@@ -12,6 +12,7 @@ import (
 
 	"github.com/3shu/client-ai/internal/core"
 	"github.com/3shu/client-ai/internal/platform"
+	"github.com/3shu/client-ai/internal/project"
 	"github.com/3shu/client-ai/internal/testenv"
 )
 
@@ -21,6 +22,11 @@ func startHome(t *testing.T) (string, core.Paths) {
 	home, paths := doctorHome(t)
 	if res := runCLI(t, Deps{}, "project", "add", gitRepo(t, home, "mine", "git@github.com:me/mine.git"), "--personal"); res.code != 0 {
 		t.Fatal(res.err)
+	}
+	for _, id := range []string{"api", "mine"} { // already asked, unless a test calls undecided
+		if err := project.SetArtifacts(filepath.Join(paths.ProjectsDir(), id+".yaml"), project.ArtifactsRepository); err != nil {
+			t.Fatal(err)
+		}
 	}
 	return home, paths
 }

@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"io/fs"
 	"os"
+	"path/filepath"
 	"sort"
 	"strings"
 
@@ -56,6 +57,24 @@ func CreateFile(path string, data []byte) (bool, error) {
 		return false, fmt.Errorf("no se pudo escribir %s: %w", path, errors.Join(werr, cerr))
 	}
 	return true, nil
+}
+
+// ReplaceFile leaves in path the old content or the new one, never half of it.
+// The file is private, like all the ones of client-ai.
+func ReplaceFile(path string, data []byte) error {
+	f, err := os.CreateTemp(filepath.Dir(path), ".tmp-*") // 0600
+	if err != nil {
+		return err
+	}
+	_, err = f.Write(data)
+	if err = errors.Join(err, f.Close()); err == nil {
+		err = os.Rename(f.Name(), path)
+	}
+	if err != nil {
+		os.Remove(f.Name())
+		return fmt.Errorf("no se pudo escribir %s: %w", path, err)
+	}
+	return nil
 }
 
 // EncodeYAML renders v with two-space indentation, as every client-ai file.

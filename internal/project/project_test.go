@@ -97,7 +97,7 @@ func TestLoadRegistryValid(t *testing.T) {
 		t.Fatalf("ids = %v", ids)
 	}
 	my, _ := r.Get("my-app")
-	if !my.Personal() || my.Scope() != "personal" || my.Remote != "github.com/someone/my-app" || my.Artifacts != "repository" {
+	if !my.Personal() || my.Scope() != "personal" || my.Remote != "github.com/someone/my-app" || my.Artifacts != "" {
 		t.Errorf("my-app = %+v", my)
 	}
 	a, _ := r.Get("project-a")

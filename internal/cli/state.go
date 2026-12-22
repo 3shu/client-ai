@@ -1,15 +1,22 @@
 package cli
 
 import (
+	"bufio"
+	"context"
 	"errors"
 	"fmt"
+	"io"
 	"io/fs"
 	"os"
+	"strings"
+
+	"github.com/spf13/cobra"
 
 	"github.com/3shu/client-ai/internal/core"
 	"github.com/3shu/client-ai/internal/organization"
 	"github.com/3shu/client-ai/internal/platform"
 	"github.com/3shu/client-ai/internal/project"
+	"github.com/3shu/client-ai/internal/storage"
 )
 
 // errReported means the command already printed what went wrong; run only
@@ -84,6 +91,68 @@ func (st *state) remotePatterns() map[string][]string {
 		m[o.ID] = o.Remotes
 	}
 	return m
+}
+
+// withProject runs f with the project of the current folder and the database.
+// Only a person may write: that is why it requires a terminal.
+func withProject(cmd *cobra.Command, d Deps, write bool, f func(context.Context, *bufio.Reader, io.Writer, *state, *storage.Store, project.Project) error) error {
+	if write && (!d.Interactive || d.In == nil) {
+		return fmt.Errorf("%s %s necesita una terminal interactiva", cmd.Parent().Name(), cmd.Name())
+	}
+	ctx := cmd.Context()
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	st, err := loadState(d)
+	if err != nil {
+		return err
+	}
+	dir, err := os.Getwd()
+	if err != nil {
+		return fmt.Errorf("no se pudo leer la carpeta actual: %w", err)
+	}
+	out := cmd.OutOrStdout()
+	var in *bufio.Reader
+	if d.In != nil {
+		in = bufio.NewReader(d.In) // one for all the answers: it reads ahead
+	}
+	p, diags, err := identify(ctx, d, st, "", dir, func(x core.Diagnostic) bool {
+		return d.Interactive && in != nil && confirmRemote(in, out, x)
+	})
+	if err != nil {
+		return err
+	}
+	if diags.HasErrors() {
+		fmt.Fprint(cmd.ErrOrStderr(), diags.Format(st.home))
+		return errReported
+	}
+	var s *storage.Store
+	if write {
+		s, err = openMigrated(ctx, st.paths)
+	} else {
+		s, err = storage.OpenReadOnly(st.paths.Database())
+	}
+	if err != nil {
+		return err
+	}
+	defer s.Close()
+	if v, err := s.Version(ctx); err != nil {
+		return err
+	} else if v < storage.LatestVersion() {
+		return errors.New("la base de datos es de una versión anterior: ejecuta client-ai init para actualizarla")
+	}
+	return f(ctx, in, out, st, s, p)
+}
+
+// confirm asks a question whose default answer is no.
+func confirm(in *bufio.Reader, out io.Writer, question string) bool {
+	fmt.Fprintf(out, "%s [s/N]: ", question)
+	line, _ := in.ReadString('\n')
+	switch strings.ToLower(strings.TrimSpace(line)) {
+	case "s", "si", "sí":
+		return true
+	}
+	return false
 }
 
 func (st *state) display(p string) string {

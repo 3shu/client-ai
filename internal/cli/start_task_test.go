@@ -21,7 +21,7 @@ func TestStartTask(t *testing.T) {
 		model, task     string
 		out             []string
 	}{
-		{"high", "", []string{"--task", migrate}, "opus", migrate, []string{"Tarea      riesgo alto (migración); hasta 4 subagentes", "Modelo     opus"}},
+		{"high", "", []string{"--task", migrate}, "opus", migrate, []string{"Tarea      #1; riesgo alto (migración); hasta 4 subagentes", "Modelo     opus"}},
 		{"--model wins", "", []string{"--task", migrate, "--model", "haiku"}, "haiku", migrate, []string{"riesgo alto", "Modelo     haiku"}},
 		{"adjusted to the policy", allow, []string{"--task", migrate}, "sonnet", migrate, []string{"AVI-302", "Modelo     sonnet"}},
 		{"low", "", []string{"--task", "corrige una errata"}, "haiku", "corrige una errata", []string{"riesgo bajo (cambio pequeño); sin subagentes"}},
@@ -58,7 +58,7 @@ func TestStartTask(t *testing.T) {
 					t.Errorf("output lacks %q:\n%s", want, res.out)
 				}
 			}
-			// The text of the task is never stored.
+			// The audit log never has the text of the task.
 			if got := query(t, paths, `SELECT group_concat(detail) FROM audit_events`); strings.Contains(got, "tabla") || strings.Contains(got, "errata") || !strings.Contains(got, "task_") && !strings.Contains(got, "signals") {
 				t.Errorf("audit = %s", got)
 			}

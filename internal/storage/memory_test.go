@@ -71,7 +71,9 @@ func TestMigrate0004KeepsData(t *testing.T) {
 	if err := s.migrate(ctx, old); err != nil {
 		t.Fatal(err)
 	}
-	beginIn(t, s, "s1", "acme", "api")
+	if _, err := s.db.Exec(`INSERT INTO sessions (id, project_id, scope, instance, model, policy_hash, started_at) VALUES ('s1', 'api', 'acme', 'i', 'm', 'h', '2026-12-22T12:00:00Z')`); err != nil {
+		t.Fatal(err)
+	}
 	if err := s.Migrate(ctx); err != nil {
 		t.Fatal(err)
 	}

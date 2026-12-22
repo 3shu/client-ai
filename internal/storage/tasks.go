@@ -1,0 +1,195 @@
+package storage
+
+import (
+	"context"
+	"database/sql"
+	"errors"
+	"fmt"
+	"time"
+
+	"github.com/3shu/client-ai/internal/orchestrator"
+)
+
+// As with the memories, every function takes the scope and the project and
+// filters by both.
+
+// TaskState is where a task is. Only an open one can be resumed.
+type TaskState string
+
+const (
+	TaskOpen    TaskState = "open"
+	TaskClosed  TaskState = "closed"
+	TaskDropped TaskState = "dropped"
+)
+
+// Task is a piece of work that may take several sessions.
+type Task struct {
+	ID       int64
+	Text     string
+	State    TaskState
+	Profile  orchestrator.Profile // the highest it reached
+	Branch   string               // of its last session; empty is a detached HEAD
+	Document string               // relative to the repository; empty if it has none
+	UsedAt   time.Time
+	Check    *Check // the last one, or nil
+}
+
+// Check is what a person did to verify a task.
+type Check struct {
+	Manual   bool   // the person wrote what they checked; no command ran
+	Text     string // the command, or what the person wrote
+	ExitCode int
+	Duration time.Duration
+	Head     string // commit
+	Tree     string // fingerprint of the code; empty if it changed meanwhile
+	At       time.Time
+}
+
+// Valid reports whether the check proves something about the code whose
+// fingerprint is tree. testsRequired is quality.tests_required.
+func (c *Check) Valid(tree string, testsRequired bool) bool {
+	return c != nil && c.ExitCode == 0 && tree != "" && c.Tree == tree && !(c.Manual && testsRequired)
+}
+
+// ErrNoTask means the project has no task with that number.
+var ErrNoTask = errors.New("no hay una tarea con ese número en este proyecto")
+
+// CreateTask stores a new task. document chooses its document, given which
+// ones other tasks of the project already have.
+func (s *Store) CreateTask(ctx context.Context, scope, project, text string, p orchestrator.Profile, branch string, at time.Time,
+	document func(taken func(string) bool) string) (Task, error) {
+	x := Task{Text: text, State: TaskOpen, Profile: p, Branch: branch, UsedAt: at}
+	err := s.inTx(ctx, "guardar la tarea", func(tx *sql.Tx) error {
+		var failed error
+		x.Document = document(func(path string) bool {
+			var n int
+			err := tx.QueryRowContext(ctx, `SELECT count(*) FROM tasks WHERE `+ofProject+` AND document = ?`, scope, project, path).Scan(&n)
+			failed = errors.Join(failed, err)
+			return err == nil && n > 0
+		})
+		if failed != nil {
+			return failed
+		}
+		return tx.QueryRowContext(ctx, `INSERT INTO tasks (scope, project_id, text, profile, branch, document, created_at, used_at)
+			VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?7) RETURNING id`, scope, project, text, int(p), branch, x.Document, stamp(at)).Scan(&x.ID)
+	})
+	return x, err
+}
+
+const selectTasks = `SELECT t.id, t.text, t.state, t.profile, t.branch, t.document, t.used_at,
+		c.kind, c.text, c.exit_code, c.duration_ms, c.head, c.tree, c.created_at
+	FROM tasks t LEFT JOIN task_checks c ON c.id = (SELECT max(id) FROM task_checks WHERE task_id = t.id)
+	WHERE t.scope = ? AND t.project_id = ?`
+
+// Task returns one task, in any state, with its last check.
+func (s *Store) Task(ctx context.Context, scope, project string, id int64) (Task, error) {
+	l, err := s.tasks(ctx, s.db, selectTasks+` AND t.id = ?`, scope, project, id)
+	if err == nil && len(l) == 0 {
+		err = ErrNoTask
+	}
+	if err != nil {
+		return Task{}, err
+	}
+	return l[0], nil
+}
+
+// OpenTasks lists the open tasks, the last one used first.
+func (s *Store) OpenTasks(ctx context.Context, scope, project string) ([]Task, error) {
+	return s.tasks(ctx, s.db, selectTasks+` AND t.state = 'open' ORDER BY t.used_at DESC, t.id DESC`, scope, project)
+}
+
+type querier interface {
+	QueryContext(ctx context.Context, query string, args ...any) (*sql.Rows, error)
+}
+
+func (s *Store) tasks(ctx context.Context, q querier, query string, args ...any) (out []Task, err error) {
+	defer func() {
+		if err != nil {
+			err = fmt.Errorf("no se pudieron leer las tareas en %s: %w", s.path, err)
+		}
+	}()
+	rows, err := q.QueryContext(ctx, query, args...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var x Task
+		var used string
+		var kind, text, head, tree, at sql.NullString
+		var code, ms sql.NullInt64
+		if err := rows.Scan(&x.ID, &x.Text, &x.State, &x.Profile, &x.Branch, &x.Document, &used, &kind, &text, &code, &ms, &head, &tree, &at); err != nil {
+			return nil, err
+		}
+		if x.UsedAt, err = time.Parse(time.RFC3339, used); err != nil {
+			return nil, err
+		}
+		if kind.Valid {
+			x.Check = &Check{Manual: kind.String == "manual", Text: text.String, ExitCode: int(code.Int64),
+				Duration: time.Duration(ms.Int64) * time.Millisecond, Head: head.String, Tree: tree.String}
+			if x.Check.At, err = time.Parse(time.RFC3339, at.String); err != nil {
+				return nil, err
+			}
+		}
+		out = append(out, x)
+	}
+	return out, rows.Err()
+}
+
+// ofOpenTask selects one open task of a project.
+const ofOpenTask = ` WHERE id = ? AND ` + ofProject + ` AND state = 'open'`
+
+func openTask(res sql.Result, err error) error {
+	if err != nil {
+		return err
+	}
+	if n, err := res.RowsAffected(); err != nil || n != 1 {
+		return errors.Join(errors.New("la tarea no está abierta en este proyecto"), err)
+	}
+	return nil
+}
+
+// LeaveTask notes the branch of a session of the task that ends.
+func (s *Store) LeaveTask(ctx context.Context, scope, project string, id int64, branch string, at time.Time) error {
+	return s.inTx(ctx, "actualizar la tarea", func(tx *sql.Tx) error {
+		return openTask(tx.ExecContext(ctx, `UPDATE tasks SET branch = ?, used_at = ?`+ofOpenTask, branch, stamp(at), id, scope, project))
+	})
+}
+
+// AddCheck stores the result of a verification.
+func (s *Store) AddCheck(ctx context.Context, scope, project string, id int64, c Check) error {
+	kind := "command"
+	if c.Manual {
+		kind = "manual"
+	}
+	return s.inTx(ctx, "guardar la verificación", func(tx *sql.Tx) error {
+		return openTask(tx.ExecContext(ctx, `INSERT INTO task_checks (task_id, kind, text, exit_code, duration_ms, head, tree, created_at)
+			SELECT id, ?, ?, ?, ?, ?, ?, ? FROM tasks`+ofOpenTask,
+			kind, c.Text, c.ExitCode, c.Duration.Milliseconds(), c.Head, c.Tree, stamp(c.At), id, scope, project))
+	})
+}
+
+// CloseTask closes a task only if its last check is valid for the code whose
+// fingerprint is tree.
+func (s *Store) CloseTask(ctx context.Context, scope, project string, id int64, at time.Time, tree string, testsRequired bool) error {
+	return s.inTx(ctx, "cerrar la tarea", func(tx *sql.Tx) error {
+		l, err := s.tasks(ctx, tx, selectTasks+` AND t.id = ?`, scope, project, id)
+		if err != nil {
+			return err
+		}
+		if len(l) == 0 {
+			return ErrNoTask
+		}
+		if !l[0].Check.Valid(tree, testsRequired) {
+			return errors.New("no tiene una verificación vigente del código actual")
+		}
+		return openTask(tx.ExecContext(ctx, `UPDATE tasks SET state = 'closed', ended_at = ?`+ofOpenTask, stamp(at), id, scope, project))
+	})
+}
+
+// DropTask gives up a task. Its document stays.
+func (s *Store) DropTask(ctx context.Context, scope, project string, id int64, at time.Time) error {
+	return s.inTx(ctx, "descartar la tarea", func(tx *sql.Tx) error {
+		return openTask(tx.ExecContext(ctx, `UPDATE tasks SET state = 'dropped', ended_at = ?`+ofOpenTask, stamp(at), id, scope, project))
+	})
+}

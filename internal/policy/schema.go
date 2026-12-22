@@ -132,8 +132,7 @@ var schema = func() []Key {
 		prefKey("model", KindEnum, models, prefLayers, "sonnet"),
 		prefKey("parallel_agents", KindInt, nil, prefLayers, 3),
 		prefKey("topology", KindEnum, []string{"auto", "solo"}, prefLayers, "auto"),
-		// workflow: only the initial value is defined; week 8 fixes the rest.
-		prefKey("workflow", KindText, nil, prefLayers, "adaptive"),
+		prefKey("workflow", KindEnum, []string{"adaptive"}, prefLayers, "adaptive"),
 		prefKey("tools", KindTextList, nil, prefLayers, []string{}),
 		prefKey("language", KindText, nil, profileTask, "es"),
 		prefKey("output_format", KindText, nil, profileTask, "markdown"),

@@ -15,6 +15,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -41,6 +42,7 @@ type Meta struct {
 	Project string    `json:"project"`
 	Scope   string    `json:"scope"`
 	Session string    `json:"session"`
+	Task    int64     `json:"task,omitempty"`
 	At      time.Time `json:"at"`
 }
 
@@ -51,9 +53,9 @@ type Summary struct {
 	Git     GitState
 }
 
-// SummaryFile is where the last summary of a project lives, in the memory
-// folder of its scope.
-func SummaryFile(paths core.Paths, scope, project string) (string, error) {
+// SummaryFile is where the last summary of a task lives, or the last one of
+// the project if task is 0, in the memory folder of its scope.
+func SummaryFile(paths core.Paths, scope, project string, task int64) (string, error) {
 	if err := errors.Join(core.ValidateID(scope), core.ValidateID(project)); err != nil {
 		return "", err
 	}
@@ -61,17 +63,17 @@ func SummaryFile(paths core.Paths, scope, project string) (string, error) {
 	if scope != core.PersonalScope {
 		dir = filepath.Join(paths.MemoryDir(), "organizations", scope)
 	}
-	return filepath.Join(dir, "projects", project, "last-session.md"), nil
+	dir = filepath.Join(dir, "projects", project)
+	if task != 0 {
+		return filepath.Join(dir, "tasks", fmt.Sprintf("%d.md", task)), nil
+	}
+	return filepath.Join(dir, "last-session.md"), nil
 }
 
 const metaPrefix, metaSuffix = "<!-- client-ai ", " -->"
 
-// Save replaces the summary of the project.
+// Save replaces the summary of the project and, if it has one, of the task.
 func Save(paths core.Paths, s Summary) error {
-	file, err := SummaryFile(paths, s.Scope, s.Project)
-	if err != nil {
-		return err
-	}
 	meta, err := json.Marshal(s.Meta)
 	if err != nil {
 		return err
@@ -87,10 +89,19 @@ func Save(paths core.Paths, s Summary) error {
 		// Redact first: cutting could leave half a secret, unrecognizable.
 		fmt.Fprintf(&b, "Último mensaje de Claude:\n\n%s\n", Truncate(security.Redact(m), maxMessage))
 	}
-	if err := mkdirPrivate(paths.Root, filepath.Dir(file)); err != nil {
-		return err
+	for _, task := range slices.Compact([]int64{0, s.Task}) {
+		file, err := SummaryFile(paths, s.Scope, s.Project, task)
+		if err != nil {
+			return err
+		}
+		if err := mkdirPrivate(paths.Root, filepath.Dir(file)); err != nil {
+			return err
+		}
+		if err := core.ReplaceFile(file, []byte(b.String())); err != nil {
+			return err
+		}
 	}
-	return writeAtomic(file, []byte(b.String()))
+	return nil
 }
 
 func section(b *strings.Builder, title string, lines []string) {
@@ -110,10 +121,11 @@ func section(b *strings.Builder, title string, lines []string) {
 
 func clean(s string) string { return Truncate(security.Redact(s), 200) }
 
-// Load returns the text of the last summary, or "" if there is none. A
-// summary of another project or scope is an error, never shown.
-func Load(paths core.Paths, scope, project string) (string, error) {
-	file, err := SummaryFile(paths, scope, project)
+// Load returns the text of the last summary of a task, or of the project if
+// task is 0, or "" if there is none. A summary of another task, project or
+// scope is an error, never shown.
+func Load(paths core.Paths, scope, project string, task int64) (string, error) {
+	file, err := SummaryFile(paths, scope, project, task)
 	if err != nil {
 		return "", err
 	}
@@ -133,6 +145,9 @@ func Load(paths core.Paths, scope, project string) (string, error) {
 	}
 	if m.Project != project || m.Scope != scope {
 		return "", fmt.Errorf("el resumen %s es de otro proyecto o ámbito (%s, %s); no se carga", file, m.Project, m.Scope)
+	}
+	if task != 0 && m.Task != task {
+		return "", fmt.Errorf("el resumen %s es de otra tarea (#%d); no se carga", file, m.Task)
 	}
 	return strings.TrimSpace(body), nil
 }
@@ -166,23 +181,6 @@ func mkdirPrivate(root, dir string) error {
 	return nil
 }
 
-// writeAtomic leaves the old file or the new one, never half of it.
-func writeAtomic(file string, data []byte) error {
-	f, err := os.CreateTemp(filepath.Dir(file), ".tmp-*") // 0600
-	if err != nil {
-		return err
-	}
-	_, err = f.Write(data)
-	if err = errors.Join(err, f.Close()); err == nil {
-		err = os.Rename(f.Name(), file)
-	}
-	if err != nil {
-		os.Remove(f.Name())
-		return fmt.Errorf("no se pudo escribir %s: %w", file, err)
-	}
-	return nil
-}
-
 // GitState is what Git says of the working tree.
 type GitState struct {
 	Branch  string
@@ -196,12 +194,18 @@ func Head(ctx context.Context, root string) string {
 	return out
 }
 
+// Branch returns the current branch, or "" with a detached HEAD.
+func Branch(ctx context.Context, root string) string {
+	out, _ := git(ctx, root, "symbolic-ref", "--short", "--quiet", "HEAD")
+	return out
+}
+
 // ReadGit returns the state of root. start is the Head when the session
 // began. What Git cannot answer is left empty: a summary is never worth an
 // error.
 func ReadGit(ctx context.Context, root, start string) GitState {
 	var g GitState
-	g.Branch, _ = git(ctx, root, "symbolic-ref", "--short", "--quiet", "HEAD")
+	g.Branch = Branch(ctx, root)
 	if Head(ctx, root) != start {
 		args := []string{"log", "--oneline", "--no-decorate", fmt.Sprintf("-n%d", maxLines+1), "HEAD"}
 		if start != "" {
