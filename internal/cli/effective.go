@@ -18,14 +18,8 @@ import (
 // when the diagnostics have errors. confirm, if not nil, may accept an ID-201
 // and no other error.
 func loadEffective(ctx context.Context, d Deps, st *state, id, dir string, task *policy.Values, confirm func(core.Diagnostic) bool) (project.Project, *policy.Effective, core.Diagnostics, error) {
-	// Without every organization's remote patterns, one of its
-	// repositories could pass as personal.
-	if st.orgDiags.HasErrors() {
-		return project.Project{}, nil, st.orgDiags, nil
-	}
-	p, diags, err := st.registry.Identify(ctx, d.git(), st.remotePatterns(), id, dir)
-	confirmed := err == nil && confirm != nil && len(diags) == 1 && diags[0].Code == core.CodeRemoteMismatch && confirm(diags[0])
-	if err != nil || (diags.HasErrors() && !confirmed) {
+	p, diags, err := identify(ctx, d, st, id, dir, confirm)
+	if err != nil || diags.HasErrors() {
 		return p, nil, diags, err
 	}
 	file, err := st.paths.ProfileFile(p.Scope())
@@ -51,6 +45,21 @@ func loadEffective(ctx context.Context, d Deps, st *state, id, dir string, task 
 	}
 	eff, diags := policy.Resolve(in)
 	return p, eff, diags, nil
+}
+
+// identify returns the project of a repository. confirm is that of
+// loadEffective; a problem it accepts is not returned.
+func identify(ctx context.Context, d Deps, st *state, id, dir string, confirm func(core.Diagnostic) bool) (project.Project, core.Diagnostics, error) {
+	// Without every organization's remote patterns, one of its
+	// repositories could pass as personal.
+	if st.orgDiags.HasErrors() {
+		return project.Project{}, st.orgDiags, nil
+	}
+	p, diags, err := st.registry.Identify(ctx, d.git(), st.remotePatterns(), id, dir)
+	if err == nil && confirm != nil && len(diags) == 1 && diags[0].Code == core.CodeRemoteMismatch && confirm(diags[0]) {
+		diags = nil
+	}
+	return p, diags, err
 }
 
 func (d Deps) now() time.Time {

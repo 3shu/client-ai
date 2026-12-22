@@ -96,7 +96,7 @@ func NewRootCmd(d Deps) *cobra.Command {
 	}
 	root.SetOut(d.Out)
 	root.SetErr(d.Err)
-	root.AddCommand(newInitCmd(d), newProjectCmd(d), newConfigCmd(d), newDoctorCmd(d), newStartCmd(d), newHookCmd(d))
+	root.AddCommand(newInitCmd(d), newProjectCmd(d), newConfigCmd(d), newDoctorCmd(d), newStartCmd(d), newMemoryCmd(d), newHookCmd(d))
 	return root
 }
 
@@ -105,11 +105,9 @@ func Execute() int {
 	return run(Deps{Out: os.Stdout, Err: os.Stderr, In: os.Stdin, Interactive: isTerminal(os.Stdin)}, os.Args[1:])
 }
 
-// isTerminal reports whether f is an interactive terminal.
-func isTerminal(f *os.File) bool {
-	info, err := f.Stat()
-	return err == nil && info.Mode()&os.ModeCharDevice != 0
-}
+// isTerminal reports whether f is an interactive terminal. The null device
+// is a character device too, so the mode of the file is not enough.
+func isTerminal(f *os.File) bool { return platform.IsTerminal(f) }
 
 // exitError ends the command with a given exit code.
 type exitError struct {

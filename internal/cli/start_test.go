@@ -57,6 +57,18 @@ func query(t *testing.T, paths core.Paths, q string) string {
 	return s.String
 }
 
+func execSQL(t *testing.T, paths core.Paths, q string) {
+	t.Helper()
+	db, err := sql.Open("sqlite", paths.Database())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	if _, err := db.Exec(q); err != nil {
+		t.Fatalf("%s: %v", q, err)
+	}
+}
+
 func TestStartOpensTheInstanceOfTheScope(t *testing.T) {
 	home, paths := startHome(t)
 	t.Setenv("CLAUDE_CONFIG_DIR", filepath.Join(home, "elsewhere"))

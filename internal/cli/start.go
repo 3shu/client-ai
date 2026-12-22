@@ -204,6 +204,7 @@ func runStart(ctx context.Context, d Deps, out, errOut io.Writer, model, task st
 		taskLine = "riesgo " + class.String() + "; " + state.Subagents.BudgetText(class.Profile)
 	}
 	printStart(out, st, p, eff, inst, chosen, sandbox, taskLine)
+	printMemory(ctx, out, errOut, store, p)
 	for _, dir := range extra {
 		fmt.Fprintf(out, "Carpeta    %s (abierta a los comandos)\n", st.display(dir))
 	}
@@ -227,6 +228,7 @@ func runStart(ctx context.Context, d Deps, out, errOut io.Writer, model, task st
 		fmt.Fprintf(errOut, "AVISO  %v\n", err)
 	} else if runErr == nil {
 		fmt.Fprintln(out, agentsLine(summary))
+		printMemory(ctx, out, errOut, store, p)
 	}
 	if runErr != nil {
 		return fmt.Errorf("no se pudo ejecutar Claude Code (%s): %w", inst.Executable, runErr)

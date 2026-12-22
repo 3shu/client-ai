@@ -218,6 +218,12 @@ func Translate(s Session) Settings {
 	}
 	grant(deny, "mcp__*")     // no server is loaded in week 4
 	grant(deny, "ListAgents") // the other sessions may be of another scope
+	// Only a person approves a memory. A script can hide the command: these
+	// rules come with the sandbox and with the terminal the command requires.
+	for _, c := range []string{"client-ai memory", "client-ai.exe memory"} {
+		grant(deny, commandRules(c)...)
+		grant(deny, commandRules(c+" *")...)
+	}
 
 	out := Settings{
 		Permissions: p,
@@ -249,6 +255,8 @@ func Translate(s Session) Settings {
 	}
 	out.neutralize(s.Repo)
 	out.limitSubagents(e)
+	// Claude Code would write notes that nobody approves.
+	out.Env["CLAUDE_CODE_DISABLE_AUTO_MEMORY"] = "1"
 	return out
 }
 

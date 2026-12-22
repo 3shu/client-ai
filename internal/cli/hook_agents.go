@@ -13,6 +13,7 @@ import (
 
 	"github.com/3shu/client-ai/internal/claude"
 	"github.com/3shu/client-ai/internal/core"
+	"github.com/3shu/client-ai/internal/memory"
 	"github.com/3shu/client-ai/internal/orchestrator"
 	"github.com/3shu/client-ai/internal/security"
 	"github.com/3shu/client-ai/internal/session"
@@ -33,7 +34,7 @@ func openSessionStore(paths core.Paths) (*storage.Store, error) {
 // ended. The id is its first field; the rest may quote any text.
 var notice = regexp.MustCompile(`^\s*<task-notification>(?:\s*<task-id>([^<]+)</task-id>)?`)
 
-func hookUserPrompt(ctx context.Context, d Deps, store *storage.Store, state hookState, id string, input []byte, out io.Writer) error {
+func hookUserPrompt(ctx context.Context, d Deps, store *storage.Store, state hookState, id string, input []byte, out, errOut io.Writer) error {
 	var in struct {
 		Prompt *string `json:"prompt"`
 	}
@@ -54,7 +55,19 @@ func hookUserPrompt(ctx context.Context, d Deps, store *storage.Store, state hoo
 	if err != nil {
 		return err
 	}
-	return json.NewEncoder(out).Encode(hookOutput{hookSpecific{Event: "UserPromptSubmit", Context: state.Subagents.Request(c, inForce)}})
+	text := state.Subagents.Request(c, inForce)
+	// Without the memory the message still gets its profile.
+	found, err := store.SearchMemories(ctx, state.Scope, state.Project, memory.Confirmed, memory.Query(*in.Prompt), maxRecalled)
+	if err != nil {
+		fmt.Fprintln(errOut, err)
+	}
+	if len(found) > 0 {
+		text += "\n\nMemoria relacionada con el mensaje. " + memoryNote + "\n"
+		for _, e := range found {
+			text += e.Line()
+		}
+	}
+	return json.NewEncoder(out).Encode(hookOutput{hookSpecific{Event: "UserPromptSubmit", Context: text}})
 }
 
 // hookPreToolUse returns why the call is denied, or "".

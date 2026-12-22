@@ -116,13 +116,15 @@ func TestTranslateFixedRules(t *testing.T) {
 			for _, want := range []string{`"defaultMode":"default"`, `"disableBypassPermissionsMode":"disable"`, `"disableAutoMode":"disable"`,
 				`"blockReadsOutsideWorkingDirectories":true`, `"blockWritesOutsideWorkingDirectories":true`, `"disableAllHooks":false`,
 				`"autoAllowBashIfSandboxed":`, `"allowUnsandboxedCommands":false`, `"strictAllowlist":true`, `"allowedDomains":[]`,
-				`"disableClaudeAiConnectors":true`, `"disableWorkflows":true`, `"crossSessionInbound":"refuse"`, `"CLAUDE_CODE_FORK_SUBAGENT":"0"`} {
+				`"disableClaudeAiConnectors":true`, `"disableWorkflows":true`, `"crossSessionInbound":"refuse"`, `"CLAUDE_CODE_FORK_SUBAGENT":"0"`,
+				`"CLAUDE_CODE_DISABLE_AUTO_MEMORY":"1"`} {
 				if !strings.Contains(text, want) {
 					t.Errorf("%q lacks %s", p, want)
 				}
 			}
 			if !has(s.Permissions.Deny, "Read(**/.env)", "Read(~/.ssh/**)", "Read(//home/me/.client-ai/**)", "Edit(//home/me/.client-ai/**)",
-				"Read(//home/me/.claude-work/**)", "mcp__*", "ListAgents") {
+				"Read(//home/me/.claude-work/**)", "mcp__*", "ListAgents",
+				"Bash(client-ai memory)", "Bash(client-ai memory *)", "PowerShell(client-ai.exe memory *)") {
 				t.Errorf("deny = %v", s.Permissions.Deny)
 			}
 		}
@@ -164,6 +166,14 @@ func TestTranslateNeutralizesRepository(t *testing.T) {
 	data, _ = json.Marshal(translate(t, "", nil))
 	if strings.Contains(string(data), "apiKeyHelper") || strings.Contains(string(data), "ANTHROPIC") {
 		t.Errorf("writes keys nobody set: %s", data)
+	}
+}
+
+// The repository cannot turn the automatic memory of Claude Code on again.
+func TestTranslateAutoMemoryStaysOff(t *testing.T) {
+	s := translate(t, "", func(s *Session) { s.Repo = RepoSettings{Env: []string{"CLAUDE_CODE_DISABLE_AUTO_MEMORY"}} })
+	if got := s.Env["CLAUDE_CODE_DISABLE_AUTO_MEMORY"]; got != "1" {
+		t.Errorf("got %q", got)
 	}
 }
 

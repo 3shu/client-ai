@@ -1,6 +1,6 @@
 # Contexto de client-ai
 
-Actualizado el 22 de diciembre de 2026 (semanas 5 y 6 cerradas).
+Actualizado el 22 de diciembre de 2026 (semana 7 en curso).
 
 ## Qué se construye
 
@@ -10,7 +10,7 @@ Un desarrollador ejecuta `client-ai start` dentro de un repositorio. La herramie
 
 - **Carpeta del proyecto:** `/Users/3shumac/Documents/apps/go/client-ai`
 - **Desarrollo:** macOS. El producto también debe funcionar en Linux y Windows.
-- **Estado:** semana 1 cerrada el 21 de diciembre de 2026 (`docs/plan-semana-1.md`). Semana 2 cerrada el mismo día (`docs/plan-semana-2.md`), con la CI en verde en macOS, Linux y Windows. Semana 3 cerrada el mismo día (`docs/plan-semana-3.md`), también con la CI en verde. Semana 4 cerrada el 22 de diciembre de 2026 (`docs/plan-semana-4.md`), con la CI en verde y sesiones reales en ambas instancias; con ella se cierra el Foundation MVP. Semanas 5 y 6 cerradas el mismo día (`docs/plan-semanas-5-y-6.md`), con la CI en verde y sesiones reales en ambas instancias; los escalamientos, los bloqueos y que el perfil no baje no se probaron en una sesión real. Sigue la semana 7 (memoria), todavía sin plan.
+- **Estado:** semana 1 cerrada el 21 de diciembre de 2026 (`docs/plan-semana-1.md`). Semana 2 cerrada el mismo día (`docs/plan-semana-2.md`), con la CI en verde en macOS, Linux y Windows. Semana 3 cerrada el mismo día (`docs/plan-semana-3.md`), también con la CI en verde. Semana 4 cerrada el 22 de diciembre de 2026 (`docs/plan-semana-4.md`), con la CI en verde y sesiones reales en ambas instancias; con ella se cierra el Foundation MVP. Semanas 5 y 6 cerradas el mismo día (`docs/plan-semanas-5-y-6.md`), con la CI en verde y sesiones reales en ambas instancias; los escalamientos, los bloqueos y que el perfil no baje no se probaron en una sesión real. Semana 7 (memoria) en curso desde el mismo día (`docs/plan-semana-7.md`).
 
 ## Las dos instancias de Claude Code
 
@@ -105,6 +105,12 @@ Puntos técnicos:
 - `preferences.topology` admite solo `auto` y `solo`. Los workflows y los *forks* de Claude Code quedan desactivados en todas las sesiones.
 - `client-ai` lee, sin modificarla, la transcripción de los subagentes para obtener los tokens.
 - Los subagentes trabajan en paralelo solo para leer: se comprobó que, en un worktree, un comando todavía puede escribir en la copia principal (22 de diciembre de 2026).
+- El plan de la semana 7 está aprobado (22 de diciembre de 2026): `docs/plan-semana-7.md`. La memoria usa los hooks actuales, sin servidor MCP propio.
+- La memoria automática de Claude Code se desactiva en las sesiones de `client-ai`.
+- Toda memoria propuesta por Claude necesita la aprobación de una persona, también las de arquitectura.
+- La memoria es solo por proyecto; la compartida entre proyectos de una organización queda para cuando haga falta.
+- Se añade `memory remove`, que borra de verdad.
+- Los textos de la memoria se guardan en SQLite, sin archivos Markdown ni tabla `decisions`.
 
 ## Propuestas sin confirmar
 
@@ -145,6 +151,7 @@ El Foundation MVP incluye `init`, `project add`, `doctor` y `start`.
 - `docs/practicas-gentle-ai.md`: prácticas de gentle-ai que se adoptan, por semana.
 - `docs/plan-semana-4.md`: plan de la semana 4, cerrada.
 - `docs/plan-semanas-5-y-6.md`: plan de las semanas 5 y 6, cerradas.
+- `docs/plan-semana-7.md`: plan de la semana 7, en curso.
 - `docs/politicas.md`: copia de las [políticas y configuración por capas](https://claude.ai/artifact/Sw4tdgKQWd3xDav5rbxrFX).
 - El [diseño del orquestador](https://claude.ai/artifact/EjL5SVZMr9FGdnRCRmmFcb) sigue en redacción y todavía no tiene copia aquí.
 
