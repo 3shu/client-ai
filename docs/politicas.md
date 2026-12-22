@@ -120,9 +120,9 @@ Se puede definir en las capas 2, 3, 4 y 5.
 | Clave | Capas | Ajuste a la política | Valor inicial |
 | --- | --- | --- | --- |
 | `model` | 2, 4, 5 | Modelo permitido más cercano | `sonnet` |
-| `models_by_role.<rol>` | 2, 4, 5 | Igual, rol por rol | Los define el Orchestrator |
+| `models_by_role.<rol>` | 2, 4, 5 | Igual, rol por rol | `explorer`: `haiku`; `implementer` y `reviewer`: `sonnet`; `architect` y `security_reviewer`: `opus` |
 | `parallel_agents` | 2, 4, 5 | Se recorta al máximo | 3 |
-| `topology` | 2, 4, 5 | Se limita a los agentes permitidos | `auto` |
+| `topology` (`auto` o `solo`) | 2, 4, 5 | Se limita a los agentes permitidos | `auto` |
 | `workflow` | 2, 4, 5 | Se añaden los pasos obligatorios | `adaptive` |
 | `tools` | 2, 4, 5 | Se quitan las no autorizadas | Vacía |
 | `language` | 2, 5 | Ninguno | `es` |
@@ -131,6 +131,8 @@ Se puede definir en las capas 2, 3, 4 y 5.
 - **Modelo más cercano:** se ordenan `haiku`, `sonnet`, `opus`. Se toma el más alto permitido que no supere al pedido; si no hay, el más bajo permitido por encima.
 - **`model` y `models_by_role` no compiten.** El primero es para la sesión principal y el segundo para los subagentes.
 - Las listas se reemplazan enteras. En `models_by_role`, cada rol se resuelve por separado.
+- `models_by_role.tester` y `models_by_role.documenter` son claves válidas sin efecto (`AVI-306`): el `implementer` escribe también las pruebas y la documentación.
+- `topology: solo` desactiva los subagentes. Con `auto`, los limita el perfil de la tarea.
 - El Orchestrator puede apartarse de una preferencia según la tarea, pero nunca de `policy`.
 
 Sin `--task`, la sesión principal abre con el `preferences.model` efectivo: Sonnet, salvo que el perfil o el repositorio prefieran otro. Con `--task`, el Orchestrator puede elegir otro modelo permitido, excepto si la persona indicó uno para esa tarea.
@@ -493,6 +495,7 @@ Un error impide iniciar la sesión; un aviso no. `client-ai config validate` rev
 | `AVI-303` | Una excepción está vencida |
 | `AVI-304` | Se descartó una convención por estar bloqueada |
 | `AVI-305` | La configuración de Claude Code del repositorio es más amplia que la política |
+| `AVI-306` | `models_by_role` define `tester` o `documenter`, que no tienen efecto |
 
 Ejemplo de mensaje:
 

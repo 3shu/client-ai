@@ -35,11 +35,16 @@ type Settings struct {
 
 	DisableAllHooks           bool `json:"disableAllHooks"`
 	DisableClaudeAiConnectors bool `json:"disableClaudeAiConnectors"`
+	// Workflows start agents outside the limits and choose their models.
+	DisableWorkflows bool `json:"disableWorkflows"`
+	// A message from another session may come from another scope, and the
+	// hooks could not tell it from one of the user.
+	CrossSessionInbound string `json:"crossSessionInbound"`
 
+	// The limits of the subagents and what cancels the repository's values.
+	Env map[string]string `json:"env"`
 	// Only to cancel what the repository sets; see RepoSettings.
-	Env                 map[string]string `json:"env,omitempty"`
 	ModelOverrides      map[string]string `json:"modelOverrides,omitempty"`
-	DisableWorkflows    bool              `json:"disableWorkflows,omitempty"`
 	APIKeyHelper        *string           `json:"apiKeyHelper,omitempty"`
 	AWSAuthRefresh      *string           `json:"awsAuthRefresh,omitempty"`
 	AWSCredentialExport *string           `json:"awsCredentialExport,omitempty"`
@@ -211,7 +216,8 @@ func Translate(s Session) Settings {
 			grant(deny, "Read("+d+"/**)", "Edit("+d+"/**)")
 		}
 	}
-	grant(deny, "mcp__*") // no server is loaded in week 4
+	grant(deny, "mcp__*")     // no server is loaded in week 4
+	grant(deny, "ListAgents") // the other sessions may be of another scope
 
 	out := Settings{
 		Permissions: p,
@@ -219,11 +225,17 @@ func Translate(s Session) Settings {
 			Network: SandboxNetwork{AllowedDomains: list(e, "network.allowed_hosts"), StrictAllowlist: true}},
 		AvailableModels:           list(e, "models.allowed"),
 		DisableClaudeAiConnectors: true,
+		DisableWorkflows:          true,
+		CrossSessionInbound:       "refuse",
 		Hooks: map[string][]Hook{
-			"SessionStart":   s.hook("session-start", "", false),
-			"PreToolUse":     s.hook("pre-tool-use", "WebFetch|Agent|Task", true),
-			"PreModelSwitch": s.hook("pre-model-switch", "", true),
-			"Stop":           s.hook("stop", "", false),
+			"SessionStart":       s.hook("session-start", "", false),
+			"UserPromptSubmit":   s.hook("user-prompt-submit", "", false),
+			"PreToolUse":         s.hook("pre-tool-use", "WebFetch|Agent|Task|SendMessage|CronCreate|ScheduleWakeup", true),
+			"PostToolUse":        s.hook("post-tool-use", "Agent|Task", false),
+			"PostToolUseFailure": s.hook("post-tool-use-failure", "Agent|Task", false),
+			"SubagentStop":       s.hook("subagent-stop", "", false),
+			"PreModelSwitch":     s.hook("pre-model-switch", "", true),
+			"Stop":               s.hook("stop", "", false),
 		},
 	}
 	// Only for commands, which need the caches of their tools. The file tools
@@ -236,6 +248,7 @@ func Translate(s Session) Settings {
 		out.Sandbox.Filesystem.DenyWrite = []string{s.Root}
 	}
 	out.neutralize(s.Repo)
+	out.limitSubagents(e)
 	return out
 }
 
@@ -266,8 +279,6 @@ func (s *Settings) neutralize(r RepoSettings) {
 		}
 		s.ModelOverrides[m] = m // maps are merged, so the entry is replaced
 	}
-	// Workflows choose the model of their agents without the Agent tool.
-	s.DisableWorkflows = r.WidensModels
 	empty := ""
 	for _, k := range r.Credentials {
 		*s.credential(k) = &empty
@@ -313,7 +324,15 @@ func ModelAllowed(model string, allowed []string) bool {
 }
 
 // Args are the arguments of a session. Personal settings are left out; the
-// ones of the repository stay.
-func Args(settingsFile, model string) []string {
-	return []string{"--setting-sources", "project,local", "--settings", settingsFile, "--model", model, "--strict-mcp-config"}
+// ones of the repository stay. agents is the value of --agents and task the
+// first message; both may be empty.
+func Args(settingsFile, model, agents, task string) []string {
+	args := []string{"--setting-sources", "project,local", "--settings", settingsFile, "--model", model, "--strict-mcp-config"}
+	if agents != "" {
+		args = append(args, "--agents", agents)
+	}
+	if task != "" {
+		args = append(args, "--", task)
+	}
+	return args
 }

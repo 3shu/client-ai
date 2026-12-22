@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"slices"
 
 	"github.com/spf13/cobra"
 
@@ -22,6 +23,10 @@ const (
 	maxPolicyContext = 6000
 )
 
+// reportOnly are the events whose failure leaves the session going. For some
+// of them exit 2 would discard the user's message or keep a subagent working.
+var reportOnly = []string{"session-start", "user-prompt-submit", "post-tool-use", "post-tool-use-failure", "subagent-stop", "stop"}
+
 // newHookCmd is what Claude Code runs during a session. Exit 2 blocks the
 // action; exit 1 only reports, and the session goes on.
 func newHookCmd(d Deps) *cobra.Command {
@@ -32,7 +37,7 @@ func newHookCmd(d Deps) *cobra.Command {
 		Args:   cobra.ExactArgs(2),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			event := args[0]
-			protects := event != "session-start" && event != "stop"
+			protects := !slices.Contains(reportOnly, event)
 			err := runHook(d, event, args[1], cmd.OutOrStdout())
 			if err != nil && protects {
 				return exitError{code: 2, msg: "client-ai no pudo comprobar la acción y la bloquea: " + err.Error()}
@@ -66,11 +71,12 @@ func runHook(d Deps, event, id string, out io.Writer) error {
 	if err != nil {
 		return err
 	}
+	ctx := context.Background()
 	switch event {
 	case "session-start":
 		return hookSessionStart(paths, state, out)
 	case "pre-tool-use":
-		reason, err := state.Limits.CheckTool(input)
+		reason, err := hookPreToolUse(ctx, d, paths, state, id, input)
 		return decide(out, "PreToolUse", reason, err)
 	case "pre-model-switch":
 		reason, err := state.Limits.CheckModelSwitch(input)
@@ -78,7 +84,23 @@ func runHook(d Deps, event, id string, out io.Writer) error {
 	case "stop":
 		return hookStop(d, paths, state, id, input)
 	}
-	return fmt.Errorf("evento desconocido: %s", event)
+	if !slices.Contains(reportOnly, event) {
+		return fmt.Errorf("evento desconocido: %s", event)
+	}
+	store, err := openSessionStore(paths)
+	if err != nil {
+		return err
+	}
+	defer store.Close()
+	switch event {
+	case "user-prompt-submit":
+		return hookUserPrompt(ctx, d, store, state, id, input, out)
+	case "post-tool-use":
+		return hookPostToolUse(ctx, store, id, input)
+	case "post-tool-use-failure":
+		return hookPostToolUseFailure(ctx, store, id, input)
+	}
+	return hookSubagentStop(ctx, d, store, state, id, input)
 }
 
 type hookOutput struct {
@@ -106,6 +128,7 @@ func hookSessionStart(paths core.Paths, state hookState, out io.Writer) error {
 	if len(text) > maxPolicyContext {
 		text = session.Truncate(text, maxPolicyContext) + "\n(Recortado: el resto se ve con client-ai config show.)\n"
 	}
+	text += state.Subagents.Strategy()
 	// Read now and not in start, so that after /clear it is the latest one.
 	summary, loadErr := session.Load(paths, state.Scope, state.Project)
 	if summary != "" {

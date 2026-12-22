@@ -23,7 +23,7 @@ func TestMigrate0002KeepsData(t *testing.T) {
 	if err := s.Migrate(ctx); err != nil {
 		t.Fatal(err)
 	}
-	if v := version(t, s); v != 2 {
+	if v := version(t, s); v != LatestVersion() {
 		t.Errorf("version = %d", v)
 	}
 	if p := projectByID(t, s, "my-app"); p.Path != src("my-app") {

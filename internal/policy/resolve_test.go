@@ -319,7 +319,7 @@ func TestPreferences(t *testing.T) {
 		{"adjusted product value gives no warning", layers{org: allow("[haiku]")}, "model", "haiku", ""},
 		{"agents trimmed", layers{org: "policy: {limits: {max_parallel_agents: 2}}", project: "preferences: {parallel_agents: 4}"}, "parallel_agents", 2, "AVI-302"},
 		{"product agents trimmed without warning", layers{org: "policy: {limits: {max_parallel_agents: 2}}"}, "parallel_agents", 2, ""},
-		{"role undefined", layers{}, "models_by_role.explorer", nil, ""},
+		{"role from the product", layers{}, "models_by_role.explorer", "haiku", ""},
 		{"role by role: from the profile", layers{profile: "preferences: {models_by_role: {explorer: haiku, architect: haiku}}", project: "preferences: {models_by_role: {architect: opus}}"}, "models_by_role.explorer", "haiku", ""},
 		{"role by role: adjusted", layers{org: allow("[haiku, sonnet]"), profile: "preferences: {models_by_role: {explorer: haiku}}", project: "preferences: {models_by_role: {architect: opus}}"}, "models_by_role.architect", "sonnet", "AVI-302"},
 		{"tools of unauthorized servers removed", layers{org: "policy: {mcp: {allowed_servers: [github]}}", project: "preferences: {tools: [Read, mcp__github__get, mcp__github, mcp__github-evil__get, mcp__jira__get]}"}, "tools", []string{"Read", "mcp__github__get", "mcp__github"}, "AVI-302"},

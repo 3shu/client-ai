@@ -7,6 +7,8 @@ import (
 	"errors"
 	"fmt"
 	"time"
+
+	"github.com/3shu/client-ai/internal/orchestrator"
 )
 
 // Session is one run of Claude Code started by client-ai.
@@ -17,6 +19,7 @@ type Session struct {
 	Instance   string
 	Model      string
 	PolicyHash string
+	Profile    orchestrator.Profile // of --task; Unknown without it
 	StartedAt  time.Time
 }
 
@@ -25,6 +28,7 @@ const (
 	AuditSessionStart    = "session_start"
 	AuditSessionEnd      = "session_end"
 	AuditRemoteConfirmed = "remote_confirmed" // the user accepted an ID-201
+	AuditClassified      = "task_classified"
 )
 
 // Event is one row of the audit log. Detail must not contain secrets.
@@ -37,8 +41,8 @@ type Event struct {
 func (s *Store) BeginSession(ctx context.Context, x Session, events ...Event) error {
 	return s.inTx(ctx, "registrar la sesión "+x.ID, func(tx *sql.Tx) error {
 		if _, err := tx.ExecContext(ctx,
-			`INSERT INTO sessions (id, project_id, scope, instance, model, policy_hash, started_at) VALUES (?, ?, ?, ?, ?, ?, ?)`,
-			x.ID, x.Project, x.Scope, x.Instance, x.Model, x.PolicyHash, stamp(x.StartedAt)); err != nil {
+			`INSERT INTO sessions (id, project_id, scope, instance, model, policy_hash, started_at, profile) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+			x.ID, x.Project, x.Scope, x.Instance, x.Model, x.PolicyHash, stamp(x.StartedAt), int(x.Profile)); err != nil {
 			return err
 		}
 		for _, e := range events {

@@ -1,6 +1,6 @@
 # Contexto de client-ai
 
-Actualizado el 22 de diciembre de 2026 (cierre de la semana 4).
+Actualizado el 22 de diciembre de 2026 (semanas 5 y 6, pendientes de cierre).
 
 ## Qué se construye
 
@@ -10,7 +10,7 @@ Un desarrollador ejecuta `client-ai start` dentro de un repositorio. La herramie
 
 - **Carpeta del proyecto:** `/Users/3shumac/Documents/apps/go/client-ai`
 - **Desarrollo:** macOS. El producto también debe funcionar en Linux y Windows.
-- **Estado:** semana 1 cerrada el 21 de diciembre de 2026 (`docs/plan-semana-1.md`). Semana 2 cerrada el mismo día (`docs/plan-semana-2.md`), con la CI en verde en macOS, Linux y Windows. Semana 3 cerrada el mismo día (`docs/plan-semana-3.md`), también con la CI en verde. Semana 4 cerrada el 22 de diciembre de 2026 (`docs/plan-semana-4.md`), con la CI en verde y sesiones reales en ambas instancias; con ella se cierra el Foundation MVP. Siguiente: plan de las semanas 5 y 6.
+- **Estado:** semana 1 cerrada el 21 de diciembre de 2026 (`docs/plan-semana-1.md`). Semana 2 cerrada el mismo día (`docs/plan-semana-2.md`), con la CI en verde en macOS, Linux y Windows. Semana 3 cerrada el mismo día (`docs/plan-semana-3.md`), también con la CI en verde. Semana 4 cerrada el 22 de diciembre de 2026 (`docs/plan-semana-4.md`), con la CI en verde y sesiones reales en ambas instancias; con ella se cierra el Foundation MVP. En curso: semanas 5 y 6 (`docs/plan-semanas-5-y-6.md`), con las tareas 0 a 10 hechas y el cierre pendiente.
 
 ## Las dos instancias de Claude Code
 
@@ -94,14 +94,23 @@ Puntos técnicos:
 - En la semana 4 no se carga ningún servidor MCP; se avisa si la política permite alguno. Falta decidir dónde se guarda la definición autorizada de cada servidor.
 - La política admite `workspace.additional_directories`, vacía por defecto, para abrir a los comandos carpetas como las cachés de herramientas (21 de diciembre de 2026).
 - Claude Code real solo se usa en la comprobación manual de la tarea 1 de la semana 4, con HOME temporal y modelo simulado. Las pruebas automáticas siguen con el ejecutable falso.
+- El plan de las semanas 5 y 6 está aprobado (22 de diciembre de 2026): `docs/plan-semanas-5-y-6.md`.
+- Las tareas se clasifican con reglas simples y el criterio de Claude, no con las seis puntuaciones de la especificación.
+- Hay cinco roles: Explorer, Implementer, Reviewer, Architect y Security Reviewer. El Implementer escribe también pruebas y documentación; `tester` y `documenter` siguen siendo claves válidas, sin efecto y con aviso.
+- El presupuesto limita los subagentes por tarea: 0, 2, 4 o 6 según el perfil. Los tokens se registran si se pueden leer; no se estima el costo previo.
+- Escalar a un modelo superior exige un motivo escrito. Al superar `max_escalations` se bloquea y se pide una decisión.
+- El Security Reviewer usa Opus, o Sonnet si la política no permite Opus.
+- El modelo principal se elige automáticamente solo con `client-ai start --task "…"`; `--model` gana.
+- El perfil de una tarea solo sube durante la sesión, y cada solicitud de la persona reinicia los contadores. Un Reviewer y un Security Reviewer por solicitud no cuentan para el presupuesto.
+- `preferences.topology` admite solo `auto` y `solo`. Los workflows y los *forks* de Claude Code quedan desactivados en todas las sesiones.
+- `client-ai` lee, sin modificarla, la transcripción de los subagentes para obtener los tokens.
+- Los subagentes trabajan en paralelo solo para leer: se comprobó que, en un worktree, un comando todavía puede escribir en la copia principal (22 de diciembre de 2026).
 
 ## Propuestas sin confirmar
 
 - El producto y el comando se llaman `client-ai`, igual que la carpeta.
-- El Security Reviewer usa Opus, o Sonnet si la política no permite Opus.
-- Dos cambios a la especificación inspirados en gentle-ai: un solo documento por tarea y no separar código, pruebas y documentación entre agentes (`docs/practicas-gentle-ai.md`).
+- Un cambio a la especificación inspirado en gentle-ai: un solo documento por tarea (`docs/practicas-gentle-ai.md`).
 - Los documentos de cada tarea se versionan en el repositorio donde se trabaja.
-- El modelo principal se elige automáticamente solo con `client-ai start --task "…"`.
 
 ## Vocabulario
 
@@ -135,6 +144,7 @@ El Foundation MVP incluye `init`, `project add`, `doctor` y `start`.
 - `docs/especificacion.md`: copia de la [especificación](https://claude.ai/artifact/Nf5Xi1oFh48okkAda7u47E).
 - `docs/practicas-gentle-ai.md`: prácticas de gentle-ai que se adoptan, por semana.
 - `docs/plan-semana-4.md`: plan de la semana 4, cerrada.
+- `docs/plan-semanas-5-y-6.md`: plan de las semanas 5 y 6, en curso.
 - `docs/politicas.md`: copia de las [políticas y configuración por capas](https://claude.ai/artifact/Sw4tdgKQWd3xDav5rbxrFX).
 - El [diseño del orquestador](https://claude.ai/artifact/EjL5SVZMr9FGdnRCRmmFcb) sigue en redacción y todavía no tiene copia aquí.
 

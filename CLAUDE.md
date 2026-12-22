@@ -4,9 +4,9 @@ CLI local en Go que prepara, limita y registra sesiones de Claude Code sobre var
 
 @context.md
 
-## Fase actual: semana 4 cerrada
+## Fase actual: semanas 5 y 6 (orquestador)
 
-La semana 2 (`docs/plan-semana-2.md`) se cerró el 21 de diciembre de 2026: `internal/platform` cubre rutas, ejecutables, permisos, sandbox y procesos en macOS, Linux y Windows, y la CI de GitHub Actions pasa en los tres. La semana 3 (`docs/plan-semana-3.md`) se cerró el mismo día: `config show` identifica el repositorio y explica su política efectiva, con la CI en verde en los tres. La semana 4 (`docs/plan-semana-4.md`) se cerró el 22 de diciembre de 2026: `client-ai start` abre la instancia de cada ámbito con su política, con la CI en verde en los tres y sesiones reales en ambas instancias. Con ella se cierra el Foundation MVP. La siguiente fase son las semanas 5 y 6 (orquestador). Antes de escribir código se presenta su plan y se espera la aprobación de Mario. No se adelanta nada de las semanas 7 en adelante (memoria).
+La semana 2 (`docs/plan-semana-2.md`) se cerró el 21 de diciembre de 2026: `internal/platform` cubre rutas, ejecutables, permisos, sandbox y procesos en macOS, Linux y Windows, y la CI de GitHub Actions pasa en los tres. La semana 3 (`docs/plan-semana-3.md`) se cerró el mismo día: `config show` identifica el repositorio y explica su política efectiva, con la CI en verde en los tres. La semana 4 (`docs/plan-semana-4.md`) se cerró el 22 de diciembre de 2026: `client-ai start` abre la instancia de cada ámbito con su política, con la CI en verde en los tres y sesiones reales en ambas instancias. Con ella se cierra el Foundation MVP. Ahora se construye el orquestador según `docs/plan-semanas-5-y-6.md`, aprobado por Mario el 22 de diciembre de 2026, tarea por tarea y en su orden. Las tareas 0 a 10 están hechas; falta el cierre (tarea 11): la CI en verde tras el push de Mario y, con su permiso, una sesión real en cada instancia. No se adelanta nada de las semanas 7 en adelante (memoria).
 
 ## Cómo trabajar
 

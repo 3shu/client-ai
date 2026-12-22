@@ -48,6 +48,7 @@ const (
 	CodeExceptionExpired    = "AVI-303" // an exception has expired
 	CodeConventionDiscarded = "AVI-304" // a locked convention discarded another
 	CodeRepoSettingsWider   = "AVI-305" // the repository's Claude Code settings are wider than the policy
+	CodeRoleUnused          = "AVI-306" // models_by_role names a role without effect
 )
 
 // Diagnostic is one problem found in a configuration file. Line and Col

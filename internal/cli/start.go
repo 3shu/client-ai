@@ -18,6 +18,7 @@ import (
 
 	"github.com/3shu/client-ai/internal/claude"
 	"github.com/3shu/client-ai/internal/core"
+	"github.com/3shu/client-ai/internal/orchestrator"
 	"github.com/3shu/client-ai/internal/platform"
 	"github.com/3shu/client-ai/internal/policy"
 	"github.com/3shu/client-ai/internal/project"
@@ -27,26 +28,52 @@ import (
 )
 
 func newStartCmd(d Deps) *cobra.Command {
-	var model string
+	var model, task string
 	cmd := &cobra.Command{
 		Use:   "start",
 		Short: "Abre Claude Code en este repositorio con su política",
 		Long: `Identifica el repositorio de la carpeta actual, calcula su política y abre la instancia de
 Claude Code de su ámbito con esa configuración. Al terminar guarda un resumen para la sesión
-siguiente. Si algo impide aplicar la política, no abre nada, y nunca usa otra instancia.`,
+siguiente. Si algo impide aplicar la política, no abre nada, y nunca usa otra instancia.
+
+Con --task la tarea es el primer mensaje de la sesión y su riesgo elige el modelo. Mientras dura
+la sesión, otros procesos de esta computadora pueden verla: no incluyas secretos.`,
 		Example: `  client-ai start
-  client-ai start --model haiku`,
+  client-ai start --model haiku
+  client-ai start --task "Migrar la tabla de sesiones"`,
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			ctx := cmd.Context()
 			if ctx == nil {
 				ctx = context.Background()
 			}
-			return runStart(ctx, d, cmd.OutOrStdout(), cmd.ErrOrStderr(), model)
+			if cmd.Flags().Changed("task") {
+				if err := checkTask(task); err != nil {
+					return err
+				}
+			}
+			return runStart(ctx, d, cmd.OutOrStdout(), cmd.ErrOrStderr(), model, task)
 		},
 	}
 	cmd.Flags().StringVar(&model, "model", "", "modelo preferido para esta sesión: haiku, sonnet u opus")
+	cmd.Flags().StringVar(&task, "task", "", "tarea con la que empieza la sesión; su riesgo elige el modelo, salvo que uses --model")
 	return cmd
+}
+
+const maxTask = 8000 // bytes; Windows limits the whole command line to 32 KiB
+
+func checkTask(task string) error {
+	switch {
+	case strings.TrimSpace(task) == "":
+		return errors.New("--task está vacía: describe la tarea o quita la opción")
+	case len(task) > maxTask:
+		return fmt.Errorf("--task admite hasta %d bytes: guarda el detalle en un archivo del repositorio e indica su ruta", maxTask)
+	case strings.ContainsRune(task, 0):
+		return errors.New("--task contiene un carácter nulo")
+	case security.LooksLikeSecret("", task):
+		return errors.New("--task parece contener un secreto, y otros procesos podrían verlo: quítalo de la tarea")
+	}
+	return nil
 }
 
 // hookState is what the hooks of a session need. It lives next to the
@@ -58,6 +85,9 @@ type hookState struct {
 	Head    string        `json:"head"` // commit when the session began
 	Limits  claude.Limits `json:"limits"`
 	Context string        `json:"context"`
+	// InstanceDir is where the transcripts of this session are.
+	InstanceDir string              `json:"instance_dir"`
+	Subagents   orchestrator.Limits `json:"subagents"`
 }
 
 func sessionsDir(paths core.Paths) string { return filepath.Join(paths.CacheDir(), "sessions") }
@@ -69,8 +99,12 @@ func hookStateFile(paths core.Paths, id string) (string, error) {
 	return filepath.Join(sessionsDir(paths), id+"-state.json"), nil
 }
 
-func runStart(ctx context.Context, d Deps, out, errOut io.Writer, model string) error {
-	task, err := modelLayer(model)
+func runStart(ctx context.Context, d Deps, out, errOut io.Writer, model, task string) error {
+	var class orchestrator.Classification
+	if task != "" {
+		class = orchestrator.Classify(task)
+	}
+	layer, err := modelLayer(model, class.Profile)
 	if err != nil {
 		return err
 	}
@@ -93,7 +127,7 @@ func runStart(ctx context.Context, d Deps, out, errOut io.Writer, model string) 
 		return fmt.Errorf("no se pudo leer la carpeta actual: %w", err)
 	}
 	mismatch := "" // the ID-201 the user accepted
-	p, eff, warnings, err := loadEffective(ctx, d, st, "", dir, task, func(x core.Diagnostic) bool {
+	p, eff, warnings, err := loadEffective(ctx, d, st, "", dir, layer, func(x core.Diagnostic) bool {
 		if !d.Interactive || !confirmRemote(d.In, out, x) {
 			return false
 		}
@@ -142,7 +176,8 @@ func runStart(ctx context.Context, d Deps, out, errOut io.Writer, model string) 
 	settings := claude.Translate(claude.Session{ID: id, Policy: eff, Sandbox: sandbox.Available, Root: root,
 		ClientDir: st.paths.Root, OtherInstances: others, ExtraDirs: extra, HookProgram: program, Repo: repo})
 	state := hookState{Project: p.ID, Scope: p.Scope(), Root: root, Head: session.Head(ctx, root),
-		Limits: claude.LimitsOf(eff, repo), Context: policyContext(p, eff)}
+		Limits: claude.LimitsOf(eff, repo), Context: policyContext(p, eff),
+		InstanceDir: instanceDir(st, inst), Subagents: claude.OrchestratorLimits(eff)}
 
 	settingsFile, cleanup, err := writeSession(st.paths, id, settings, state)
 	if err != nil {
@@ -160,11 +195,15 @@ func runStart(ctx context.Context, d Deps, out, errOut io.Writer, model string) 
 	}
 	// Without its audit record a session does not start.
 	if err := store.BeginSession(ctx, storage.Session{ID: id, Project: p.ID, Scope: p.Scope(), Instance: inst.Name, Model: chosen,
-		PolicyHash: eff.Hash, StartedAt: started}, auditStart(eff, inst, chosen, sandbox, extra, warnings, mismatch)...); err != nil {
+		PolicyHash: eff.Hash, Profile: class.Profile, StartedAt: started}, auditStart(eff, inst, chosen, sandbox, extra, warnings, mismatch)...); err != nil {
 		return err
 	}
 
-	printStart(out, st, p, eff, inst, chosen, sandbox)
+	taskLine := ""
+	if task != "" {
+		taskLine = "riesgo " + class.String() + "; " + state.Subagents.BudgetText(class.Profile)
+	}
+	printStart(out, st, p, eff, inst, chosen, sandbox, taskLine)
 	for _, dir := range extra {
 		fmt.Fprintf(out, "Carpeta    %s (abierta a los comandos)\n", st.display(dir))
 	}
@@ -175,7 +214,7 @@ func runStart(ctx context.Context, d Deps, out, errOut io.Writer, model string) 
 		fmt.Fprintf(out, "\n%s\n", warnings.Format(st.home))
 	}
 
-	cmd := exec.CommandContext(ctx, inst.Executable, claude.Args(settingsFile, chosen)...)
+	cmd := exec.CommandContext(ctx, inst.Executable, claude.Args(settingsFile, chosen, claude.Agents(eff), task)...)
 	cmd.Dir, cmd.Env = root, claude.InstanceEnv(os.Environ(), inst)
 	code, runErr := platform.RunInteractive(cmd)
 	if runErr != nil {
@@ -183,6 +222,11 @@ func runStart(ctx context.Context, d Deps, out, errOut io.Writer, model string) 
 	}
 	if err := store.EndSession(ctx, id, d.now(), code); err != nil {
 		fmt.Fprintf(errOut, "AVISO  %v\n", err)
+	}
+	if summary, err := store.Agents(ctx, id); err != nil {
+		fmt.Fprintf(errOut, "AVISO  %v\n", err)
+	} else if runErr == nil {
+		fmt.Fprintln(out, agentsLine(summary))
 	}
 	if runErr != nil {
 		return fmt.Errorf("no se pudo ejecutar Claude Code (%s): %w", inst.Executable, runErr)
@@ -193,9 +237,13 @@ func runStart(ctx context.Context, d Deps, out, errOut io.Writer, model string) 
 	return nil
 }
 
-// modelLayer is the task layer: --model is a preference, so the policy
-// adjusts it like any other.
-func modelLayer(model string) (*policy.Values, error) {
+// modelLayer is the task layer: --model, or else the model for the profile of
+// --task, is a preference, so the policy adjusts it like any other.
+func modelLayer(model string, p orchestrator.Profile) (*policy.Values, error) {
+	source := "--model"
+	if model == "" {
+		model, source = p.MainModel(), "--task"
+	}
 	if model == "" {
 		return nil, nil
 	}
@@ -204,7 +252,7 @@ func modelLayer(model string) (*policy.Values, error) {
 		return nil, fmt.Errorf("--model %s no es válido: usa %s", model, strings.Join(k.Values, ", "))
 	}
 	v := policy.NewValues(policy.LayerTask)
-	v.Items["preferences.model"] = policy.Value{Layer: policy.LayerTask, Data: model, File: "--model"}
+	v.Items["preferences.model"] = policy.Value{Layer: policy.LayerTask, Data: model, File: source}
 	return v, nil
 }
 
@@ -366,7 +414,7 @@ func auditStart(eff *policy.Effective, inst core.ClaudeInstance, model string, s
 	return events
 }
 
-func printStart(out io.Writer, st *state, p project.Project, eff *policy.Effective, inst core.ClaudeInstance, model string, sandbox platform.SandboxInfo) {
+func printStart(out io.Writer, st *state, p project.Project, eff *policy.Effective, inst core.ClaudeInstance, model string, sandbox platform.SandboxInfo, task string) {
 	summary := "no hay sesión anterior"
 	// A problem with the memory never stops a session.
 	if s, err := session.Load(st.paths, p.Scope(), p.ID); err != nil {
@@ -374,8 +422,11 @@ func printStart(out io.Writer, st *state, p project.Project, eff *policy.Effecti
 	} else if s != "" {
 		summary = "se carga el de la sesión anterior"
 	}
-	fmt.Fprintf(out, "Proyecto   %s (%s)\nInstancia  %s\nModelo     %s\nPolítica   %s… (detalle: client-ai config show)\nResumen    %s\n",
-		p.ID, p.Scope(), inst.Name, model, eff.Hash[:6], summary)
+	fmt.Fprintf(out, "Proyecto   %s (%s)\nInstancia  %s\n", p.ID, p.Scope(), inst.Name)
+	if task != "" {
+		fmt.Fprintf(out, "Tarea      %s\n", task)
+	}
+	fmt.Fprintf(out, "Modelo     %s\nPolítica   %s… (detalle: client-ai config show)\nResumen    %s\n", model, eff.Hash[:6], summary)
 	if !sandbox.Available {
 		fmt.Fprintln(out, "Sandbox    no disponible: cada comando pedirá aprobación")
 	}

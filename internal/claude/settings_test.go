@@ -116,13 +116,13 @@ func TestTranslateFixedRules(t *testing.T) {
 			for _, want := range []string{`"defaultMode":"default"`, `"disableBypassPermissionsMode":"disable"`, `"disableAutoMode":"disable"`,
 				`"blockReadsOutsideWorkingDirectories":true`, `"blockWritesOutsideWorkingDirectories":true`, `"disableAllHooks":false`,
 				`"autoAllowBashIfSandboxed":`, `"allowUnsandboxedCommands":false`, `"strictAllowlist":true`, `"allowedDomains":[]`,
-				`"disableClaudeAiConnectors":true`} {
+				`"disableClaudeAiConnectors":true`, `"disableWorkflows":true`, `"crossSessionInbound":"refuse"`, `"CLAUDE_CODE_FORK_SUBAGENT":"0"`} {
 				if !strings.Contains(text, want) {
 					t.Errorf("%q lacks %s", p, want)
 				}
 			}
 			if !has(s.Permissions.Deny, "Read(**/.env)", "Read(~/.ssh/**)", "Read(//home/me/.client-ai/**)", "Edit(//home/me/.client-ai/**)",
-				"Read(//home/me/.claude-work/**)", "mcp__*") {
+				"Read(//home/me/.claude-work/**)", "mcp__*", "ListAgents") {
 				t.Errorf("deny = %v", s.Permissions.Deny)
 			}
 		}
@@ -134,7 +134,9 @@ func TestTranslateNetworkModelsAndHooks(t *testing.T) {
 	if !slices.Equal(s.AvailableModels, []string{"haiku", "sonnet"}) || !slices.Equal(s.Sandbox.Network.AllowedDomains, []string{"example.com", "*.example.org"}) {
 		t.Errorf("models = %v, network = %+v", s.AvailableModels, s.Sandbox.Network)
 	}
-	for event, blocks := range map[string]bool{"SessionStart": false, "PreToolUse": true, "PreModelSwitch": true, "Stop": false} {
+	events := map[string]bool{"SessionStart": false, "UserPromptSubmit": false, "PreToolUse": true, "PostToolUse": false,
+		"PostToolUseFailure": false, "SubagentStop": false, "PreModelSwitch": true, "Stop": false}
+	for event, blocks := range events {
 		h := s.Hooks[event]
 		if len(h) != 1 || len(h[0].Hooks) != 1 {
 			t.Fatalf("%s = %+v", event, h)
@@ -144,7 +146,7 @@ func TestTranslateNetworkModelsAndHooks(t *testing.T) {
 			t.Errorf("%s = %+v", event, c)
 		}
 	}
-	if len(s.Hooks) != 4 {
+	if len(s.Hooks) != len(events) {
 		t.Errorf("hooks = %v", s.Hooks)
 	}
 }
@@ -154,13 +156,13 @@ func TestTranslateNeutralizesRepository(t *testing.T) {
 		s.Repo = RepoSettings{Env: []string{"ANTHROPIC_BASE_URL"}, Credentials: []string{"apiKeyHelper"}, ModelOverrides: []string{"claude-sonnet-5-6"}, WidensModels: true}
 	})
 	data, _ := json.Marshal(s)
-	for _, want := range []string{`"env":{"ANTHROPIC_BASE_URL":""}`, `"apiKeyHelper":""`, `"modelOverrides":{"claude-sonnet-5-6":"claude-sonnet-5-6"}`, `"disableWorkflows":true`} {
+	for _, want := range []string{`"ANTHROPIC_BASE_URL":""`, `"apiKeyHelper":""`, `"modelOverrides":{"claude-sonnet-5-6":"claude-sonnet-5-6"}`, `"disableWorkflows":true`} {
 		if !strings.Contains(string(data), want) {
 			t.Errorf("lacks %s: %s", want, data)
 		}
 	}
 	data, _ = json.Marshal(translate(t, "", nil))
-	if strings.Contains(string(data), "apiKeyHelper") || strings.Contains(string(data), "disableWorkflows") {
+	if strings.Contains(string(data), "apiKeyHelper") || strings.Contains(string(data), "ANTHROPIC") {
 		t.Errorf("writes keys nobody set: %s", data)
 	}
 }

@@ -298,7 +298,7 @@ func TestConfigShow(t *testing.T) {
 		}
 	}
 	for key, text := range map[string]string{"limits.max_parallel_agents": ": 2", "conventions.naming": "snake_case", "naming": "snake_case",
-		"models_by_role.explorer": "sin definir"} {
+		"models_by_role.explorer": ": haiku", "models_by_role.tester": "sin efecto"} {
 		if res := runCLI(t, d, "config", "show", "project-a", "--key", key); res.code != 0 || !strings.Contains(res.out, text) {
 			t.Errorf("--key %s: exit %d\n%s%s", key, res.code, res.out, res.err)
 		}

@@ -103,7 +103,7 @@ func explainKey(out io.Writer, eff *policy.Effective, name string) error {
 	}
 	short := strings.TrimPrefix(name, policy.BlockPreferences+".")
 	if _, ok := policy.Lookup(policy.BlockPreferences, short); ok {
-		fmt.Fprintf(out, "%s.%s: sin definir; lo elegirá el orquestador.\n", policy.BlockPreferences, short)
+		fmt.Fprintf(out, "%s.%s: sin efecto. %s\n", policy.BlockPreferences, short, policy.UnusedRoleHint)
 		return nil
 	}
 	var known []string

@@ -221,6 +221,10 @@ func (r *resolver) policy(k Key) {
 // adjusts it to the policy.
 func (r *resolver) preference(k Key) {
 	res := Resolved{Key: k}
+	if k.Default == nil {
+		r.unusedRole(k)
+		return
+	}
 	for _, l := range []*Values{r.in.Task, r.in.Repository, r.in.Profile} {
 		if l == nil {
 			continue
@@ -236,9 +240,6 @@ func (r *resolver) preference(k Key) {
 		}
 	}
 	if res.Origins == nil {
-		if k.Default == nil {
-			return // models_by_role: the orchestrator defines it
-		}
 		res.Origins = []Value{r.product(k)}
 	}
 	asked := res.Origins[0]
@@ -251,8 +252,24 @@ func (r *resolver) preference(k Key) {
 	r.eff.Items = append(r.eff.Items, res)
 }
 
-// adjust bounds a preference with the policy key that limits it. topology
-// and workflow pass as text until the orchestrator defines them.
+// unusedRole warns about a role that no longer exists. It stays out of the
+// effective policy.
+func (r *resolver) unusedRole(k Key) {
+	for _, l := range []*Values{r.in.Task, r.in.Repository, r.in.Profile} {
+		if l == nil {
+			continue
+		}
+		if v, ok := l.Items[k.full()]; ok {
+			r.add(core.CodeRoleUnused, core.SeverityWarning, v, k.full()+" no tiene efecto.", UnusedRoleHint)
+		}
+	}
+}
+
+// UnusedRoleHint explains the roles tester and documenter.
+const UnusedRoleHint = "El implementer escribe también las pruebas y la documentación; usa models_by_role.implementer."
+
+// adjust bounds a preference with the policy key that limits it. workflow
+// passes as text until week 8 defines it.
 func (r *resolver) adjust(res *Resolved) {
 	limit := func(path string) any {
 		p, _ := r.eff.Get(BlockPolicy + "." + path)

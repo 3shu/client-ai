@@ -12,9 +12,11 @@
 //	FAKE_CLAUDE_VERSION           overrides the reported version
 //	FAKE_CLAUDE_MESSAGE           last message of a session
 //	FAKE_CLAUDE_SESSION_EXIT      exit code of a session
+//	FAKE_CLAUDE_SCRIPT            JSON list with the input of more hooks
 //
 // With --settings it plays a whole session: it runs the SessionStart hooks,
-// then the Stop hooks with the last message, and exits.
+// the UserPromptSubmit ones if there is a first message, those of
+// FAKE_CLAUDE_SCRIPT, the Stop hooks with the last message, and exits.
 //
 // Besides the Claude Code arguments it supports two for process tests:
 //
@@ -49,6 +51,7 @@ type Invocation struct {
 	Dir       string   `json:"dir"`
 	Settings  string   `json:"settings,omitempty"` // content of the --settings file
 	Context   string   `json:"context,omitempty"`  // what the SessionStart hooks printed
+	Hooks     []string `json:"hooks,omitempty"`    // what each later hook printed, with its exit code if not 0
 }
 
 func main() {
@@ -109,6 +112,22 @@ func session(inv Invocation, file string) int {
 	}
 	inv.Settings = string(data)
 	inv.Context = runHooks(data, "SessionStart", map[string]any{"hook_event_name": "SessionStart", "source": "startup"})
+	var script []map[string]any
+	if i := slices.Index(inv.Args, "--"); i >= 0 {
+		script = append(script, map[string]any{"hook_event_name": "UserPromptSubmit", "prompt": inv.Args[i+1]})
+	}
+	if text := os.Getenv("FAKE_CLAUDE_SCRIPT"); text != "" {
+		var more []map[string]any
+		if err := json.Unmarshal([]byte(text), &more); err != nil {
+			fmt.Fprintf(os.Stderr, "fakeclaude: FAKE_CLAUDE_SCRIPT: %v\n", err)
+			return 3
+		}
+		script = append(script, more...)
+	}
+	for _, input := range script {
+		event, _ := input["hook_event_name"].(string)
+		inv.Hooks = append(inv.Hooks, runHooks(data, event, input))
+	}
 	if err := record(inv); err != nil {
 		fmt.Fprintf(os.Stderr, "fakeclaude: %v\n", err)
 		return 3
@@ -121,7 +140,8 @@ func session(inv Invocation, file string) int {
 func runHooks(settings []byte, event string, input map[string]any) string {
 	var s struct {
 		Hooks map[string][]struct {
-			Hooks []struct {
+			Matcher string
+			Hooks   []struct {
 				Command string
 				Args    []string
 			}
@@ -130,15 +150,20 @@ func runHooks(settings []byte, event string, input map[string]any) string {
 	_ = json.Unmarshal(settings, &s)
 	in, _ := json.Marshal(input)
 	out := ""
+	tool, _ := input["tool_name"].(string)
 	for _, group := range s.Hooks[event] {
+		if group.Matcher != "" && !slices.Contains(strings.Split(group.Matcher, "|"), tool) {
+			continue
+		}
 		for _, h := range group.Hooks {
 			cmd := exec.Command(h.Command, h.Args...)
 			cmd.Stdin, cmd.Stderr = bytes.NewReader(in), os.Stderr
 			b, err := cmd.Output()
+			out += string(b)
 			if err != nil {
 				fmt.Fprintf(os.Stderr, "fakeclaude: %s hook: %v\n", event, err)
+				out += err.Error()
 			}
-			out += string(b)
 		}
 	}
 	return out

@@ -89,8 +89,11 @@ var (
 	permission  = []string{"allow", "ask", "deny"}
 	reviewLevel = []string{"low", "medium", "high"}
 	steps       = []string{"explore", "diagnose", "proposal", "specification", "design", "tasks", "plan", "implement", "apply", "verify"}
-	// Roles is the set of orchestrator roles (docs/especificacion.md, "Modelos por rol").
-	Roles = []string{"explorer", "documenter", "tester", "implementer", "reviewer", "architect", "security_reviewer"}
+	// roleModels is the initial model of each orchestrator role. The ones
+	// without a model are valid keys with no effect: the implementer also
+	// writes tests and documentation.
+	roleModels = map[string]any{"explorer": "haiku", "implementer": "sonnet", "reviewer": "sonnet",
+		"architect": "opus", "security_reviewer": "opus", "tester": nil, "documenter": nil}
 
 	policyLayers = []Layer{LayerProfile, LayerOrganization, LayerProject, LayerTask}
 	prefLayers   = []Layer{LayerProfile, LayerProject, LayerTask}
@@ -128,16 +131,15 @@ var schema = func() []Key {
 
 		prefKey("model", KindEnum, models, prefLayers, "sonnet"),
 		prefKey("parallel_agents", KindInt, nil, prefLayers, 3),
-		// topology and workflow: only the initial values are defined; the
-		// orchestrator design will fix the rest.
-		prefKey("topology", KindText, nil, prefLayers, "auto"),
+		prefKey("topology", KindEnum, []string{"auto", "solo"}, prefLayers, "auto"),
+		// workflow: only the initial value is defined; week 8 fixes the rest.
 		prefKey("workflow", KindText, nil, prefLayers, "adaptive"),
 		prefKey("tools", KindTextList, nil, prefLayers, []string{}),
 		prefKey("language", KindText, nil, profileTask, "es"),
 		prefKey("output_format", KindText, nil, profileTask, "markdown"),
 	}
-	for _, role := range Roles {
-		keys = append(keys, prefKey("models_by_role."+role, KindEnum, models, prefLayers, nil))
+	for role, model := range roleModels {
+		keys = append(keys, prefKey("models_by_role."+role, KindEnum, models, prefLayers, model))
 	}
 	for i := range keys {
 		switch keys[i].Path {
