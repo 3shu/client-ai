@@ -1,6 +1,6 @@
 # Contexto de client-ai
 
-Actualizado el 21 de diciembre de 2026 (semana 4 en curso).
+Actualizado el 22 de diciembre de 2026 (cierre de la semana 4).
 
 ## Qué se construye
 
@@ -10,7 +10,7 @@ Un desarrollador ejecuta `client-ai start` dentro de un repositorio. La herramie
 
 - **Carpeta del proyecto:** `/Users/3shumac/Documents/apps/go/client-ai`
 - **Desarrollo:** macOS. El producto también debe funcionar en Linux y Windows.
-- **Estado:** semana 1 cerrada el 21 de diciembre de 2026 (`docs/plan-semana-1.md`). Semana 2 cerrada el mismo día (`docs/plan-semana-2.md`), con la CI en verde en macOS, Linux y Windows. Semana 3 cerrada el mismo día (`docs/plan-semana-3.md`), también con la CI en verde. En curso: semana 4 (`docs/plan-semana-4.md`), con el código terminado; faltan la CI y una sesión real en cada instancia.
+- **Estado:** semana 1 cerrada el 21 de diciembre de 2026 (`docs/plan-semana-1.md`). Semana 2 cerrada el mismo día (`docs/plan-semana-2.md`), con la CI en verde en macOS, Linux y Windows. Semana 3 cerrada el mismo día (`docs/plan-semana-3.md`), también con la CI en verde. Semana 4 cerrada el 22 de diciembre de 2026 (`docs/plan-semana-4.md`), con la CI en verde y sesiones reales en ambas instancias; con ella se cierra el Foundation MVP. Siguiente: plan de las semanas 5 y 6.
 
 ## Las dos instancias de Claude Code
 
@@ -134,7 +134,7 @@ El Foundation MVP incluye `init`, `project add`, `doctor` y `start`.
 - `docs/primeros-pasos.md`: preparación de la carpeta y primera sesión.
 - `docs/especificacion.md`: copia de la [especificación](https://claude.ai/artifact/Nf5Xi1oFh48okkAda7u47E).
 - `docs/practicas-gentle-ai.md`: prácticas de gentle-ai que se adoptan, por semana.
-- `docs/plan-semana-4.md`: plan aprobado, en curso.
+- `docs/plan-semana-4.md`: plan de la semana 4, cerrada.
 - `docs/politicas.md`: copia de las [políticas y configuración por capas](https://claude.ai/artifact/Sw4tdgKQWd3xDav5rbxrFX).
 - El [diseño del orquestador](https://claude.ai/artifact/EjL5SVZMr9FGdnRCRmmFcb) sigue en redacción y todavía no tiene copia aquí.
 

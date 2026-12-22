@@ -119,9 +119,17 @@ Cada tarea empieza por sus pruebas y termina con `gofmt -l .`, `go vet ./...` y 
 | 7 | Proceso interactivo | Con el Claude falso: `Ctrl+C` no cierra `client-ai`, la orden de terminar se reenvía y se conserva el código de salida | Sí |
 | 8 | `start` | Con HOME temporal: cada ámbito abre su instancia; si la suya falla, no se ejecuta la otra; `ID-201` con sí, con no y sin terminal | Sí |
 | 9 | Recorrido completo | Dos sesiones seguidas: la segunda recibe el resumen de la primera; el repositorio y los directorios de las instancias no cambian | Sí |
-| 10 | Cierre | CI en verde en los tres tras el push de Mario; con su permiso, una sesión real en cada instancia | |
+| 10 | Cierre | CI en verde en los tres tras el push de Mario; con su permiso, una sesión real en cada instancia | Sí |
 
 En la sesión real, Claude Code escribirá en el directorio de su instancia (historial y estado), como siempre. Lo que se comprueba es que `client-ai` no escribe allí y que los settings no cambian.
+
+## Cierre (22 de diciembre de 2026)
+
+La CI (ejecución 6, commit `0156e72`) pasó en verde: pruebas en macOS, Linux y Windows, y compilación de los seis binarios.
+
+- **Sesiones reales:** dos en cada instancia, con Claude Code 2.1.355. Cada ámbito abrió la suya, y las cuatro terminaron con código 0 y con su inicio y su cierre en la auditoría.
+- **Sin efectos fuera de `~/.client-ai`:** el `settings.json` de las dos instancias no cambió y no quedaron archivos temporales de sesión.
+- **Correcciones durante el cierre:** una prueba usaba una ruta sin unidad, que en Windows no es absoluta. Además, `workspace.additional_directories` aceptaba la raíz de una unidad de Windows, como `D:\`; ahora da `CFG-003`.
 
 ## Supuestos comprobados
 
@@ -129,7 +137,7 @@ Leídos en la documentación y comprobados el 21 de diciembre de 2026 con Claude
 
 | # | Supuesto | Resultado |
 | --- | --- | --- |
-| 1 | `--setting-sources project,local` excluye los settings, hooks, skills y agentes personales | Confirmado. Que también excluya el `CLAUDE.md` personal solo consta en la documentación; se mira en la sesión real |
+| 1 | `--setting-sources project,local` excluye los settings, hooks, skills y agentes personales | Confirmado. Que también excluya el `CLAUDE.md` personal solo consta en la documentación: ninguna de las dos instancias tiene uno, así que la sesión real no pudo comprobarlo |
 | 2 | Las reglas de `--settings` se suman a las del repositorio, y `ask` gana a su `allow` | Confirmado, incluso con comandos de solo lectura |
 | 3 | Un repositorio puede ampliar `availableModels`; los hooks lo impiden | Confirmado. También lo aprovecha el `model` de un archivo de agente, que el hook no ve |
 | 4 | Un hook que falla bloquea con `onFailure: "block"` | Confirmado, también si el programa no existe |
