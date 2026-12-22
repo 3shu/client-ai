@@ -164,7 +164,7 @@ Cada tarea empieza por sus pruebas y termina con `gofmt -l .`, `go vet ./...` y 
 | 8 | 6 | Presupuesto y escalamientos | Tabla: sin motivo, con motivo, en el límite y por encima; revisores fuera del presupuesto; sin base de datos, bloquea | Sí |
 | 9 | 6 | Consumo y línea de cierre | Transcripciones de ejemplo: completa, cortada, desconocida y fuera de la instancia | Sí |
 | 10 | 6 | Recorrido completo | Una tarea pequeña no crea subagentes; una compleja crea varios con modelos distintos; el límite detiene; repositorio e instancias intactos | Sí |
-| 11 | 6 | Cierre | CI en verde en los tres tras el push de Mario; con su permiso, una sesión real en cada instancia | |
+| 11 | 6 | Cierre | CI en verde en los tres tras el push de Mario; con su permiso, una sesión real en cada instancia | Sí |
 
 ### Recorrido real (tarea 10)
 
@@ -174,7 +174,16 @@ El 22 de diciembre de 2026, con el binario compilado, Claude Code 2.1.355 y el m
 - La línea de cierre mostró los tokens leídos de las transcripciones. Una tarea pequeña no creó ninguno.
 - El repositorio intentaba ampliar los límites con `env`; prevaleció la política (`AVI-305`). Quedó sin cambios y sin archivos de sesión.
 
-La tarea 7 se hizo antes que la 6, porque el hook `UserPromptSubmit` necesita sus tablas. Falta la tarea 11: la CI y una sesión real en cada instancia.
+La tarea 7 se hizo antes que la 6, porque el hook `UserPromptSubmit` necesita sus tablas.
+
+## Cierre (22 de diciembre de 2026)
+
+La CI del commit `b30ee49` pasó en verde en macOS, Linux y Windows.
+
+- **Sesiones reales:** tres con `start --task` y Claude Code 2.1.355, dos en la instancia personal y una en la de trabajo. Cada ámbito abrió la suya, y las tres terminaron con código 0 y con su inicio y su cierre en la auditoría.
+- **Clasificación y modelos:** las dos tareas de riesgo alto usaron Opus y lanzaron un Explorer con Haiku y un Reviewer con Sonnet cada una; los tokens de los cuatro quedaron registrados. La tarea pequeña usó Haiku y no creó subagentes.
+- **Sin efectos fuera de `~/.client-ai`:** el `settings.json` de las dos instancias y los dos repositorios no cambiaron, y no quedaron archivos temporales de sesión.
+- **Sin comprobar en una sesión real:** los escalamientos, los bloqueos por falta de motivo o por presupuesto, y que el perfil no baje entre solicitudes. Cada sesión real tuvo una sola solicitud. Solo se han comprobado con las pruebas automáticas y, los bloqueos, también con el modelo simulado de la tarea 10.
 
 ## Decisiones
 
