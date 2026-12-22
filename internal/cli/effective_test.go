@@ -84,7 +84,7 @@ func resolveDoc(t *testing.T, id, task string, now time.Time) (*policy.Effective
 		values = policy.NewValues(policy.LayerTask)
 		values.Add("tarea", doc.Content[0])
 	}
-	_, eff, diags, err := loadEffective(context.Background(), d, st, id, "", values)
+	_, eff, diags, err := loadEffective(context.Background(), d, st, id, "", values, nil)
 	if err != nil {
 		t.Fatal(err)
 	}

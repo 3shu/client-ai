@@ -9,6 +9,12 @@
 //	FAKE_CLAUDE_LOG               append one JSON line per invocation to this file
 //	FAKE_CLAUDE_SPAWN_CHILD       "true" makes __wait start a child that sleeps
 //	FAKE_CLAUDE_IGNORE_SIGNALS    "true" makes __wait ignore interrupts
+//	FAKE_CLAUDE_VERSION           overrides the reported version
+//	FAKE_CLAUDE_MESSAGE           last message of a session
+//	FAKE_CLAUDE_SESSION_EXIT      exit code of a session
+//
+// With --settings it plays a whole session: it runs the SessionStart hooks,
+// then the Stop hooks with the last message, and exits.
 //
 // Besides the Claude Code arguments it supports two for process tests:
 //
@@ -18,6 +24,7 @@
 package main
 
 import (
+	"bytes"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -25,7 +32,9 @@ import (
 	"os/exec"
 	"os/signal"
 	"path/filepath"
+	"slices"
 	"strconv"
+	"strings"
 	"syscall"
 	"time"
 )
@@ -35,6 +44,11 @@ type Invocation struct {
 	Args               []string `json:"args"`
 	ClaudeConfigDirSet bool     `json:"claude_config_dir_set"`
 	ClaudeConfigDir    string   `json:"claude_config_dir"`
+	// Inherited are the names of the ANTHROPIC_* and CLAUDE* variables.
+	Inherited []string `json:"inherited"`
+	Dir       string   `json:"dir"`
+	Settings  string   `json:"settings,omitempty"` // content of the --settings file
+	Context   string   `json:"context,omitempty"`  // what the SessionStart hooks printed
 }
 
 func main() {
@@ -43,7 +57,17 @@ func main() {
 
 func run(args []string) int {
 	configDir, configDirSet := os.LookupEnv("CLAUDE_CONFIG_DIR")
-	if err := record(Invocation{Args: args, ClaudeConfigDirSet: configDirSet, ClaudeConfigDir: configDir}); err != nil {
+	inv := Invocation{Args: args, ClaudeConfigDirSet: configDirSet, ClaudeConfigDir: configDir}
+	inv.Dir, _ = os.Getwd()
+	for _, kv := range os.Environ() {
+		if name, _, _ := strings.Cut(kv, "="); strings.HasPrefix(name, "ANTHROPIC_") || strings.HasPrefix(name, "CLAUDE") {
+			inv.Inherited = append(inv.Inherited, name)
+		}
+	}
+	if i := slices.Index(args, "--settings"); i >= 0 && i+1 < len(args) {
+		return session(inv, args[i+1])
+	}
+	if err := record(inv); err != nil {
 		fmt.Fprintf(os.Stderr, "fakeclaude: %v\n", err)
 		return 3
 	}
@@ -58,7 +82,11 @@ func run(args []string) int {
 
 	switch {
 	case len(args) == 1 && args[0] == "--version":
-		fmt.Println("2.1.354 (Claude Code)")
+		v := os.Getenv("FAKE_CLAUDE_VERSION")
+		if v == "" {
+			v = "2.1.354"
+		}
+		fmt.Println(v + " (Claude Code)")
 		return 0
 	case len(args) == 2 && args[0] == "__wait":
 		return wait(args[1])
@@ -71,6 +99,49 @@ func run(args []string) int {
 		fmt.Fprintf(os.Stderr, "fakeclaude: unsupported arguments %q\n", args)
 		return 2
 	}
+}
+
+func session(inv Invocation, file string) int {
+	data, err := os.ReadFile(file)
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "fakeclaude: %v\n", err)
+		return 3
+	}
+	inv.Settings = string(data)
+	inv.Context = runHooks(data, "SessionStart", map[string]any{"hook_event_name": "SessionStart", "source": "startup"})
+	if err := record(inv); err != nil {
+		fmt.Fprintf(os.Stderr, "fakeclaude: %v\n", err)
+		return 3
+	}
+	runHooks(data, "Stop", map[string]any{"hook_event_name": "Stop", "last_assistant_message": os.Getenv("FAKE_CLAUDE_MESSAGE")})
+	code, _ := strconv.Atoi(os.Getenv("FAKE_CLAUDE_SESSION_EXIT"))
+	return code
+}
+
+func runHooks(settings []byte, event string, input map[string]any) string {
+	var s struct {
+		Hooks map[string][]struct {
+			Hooks []struct {
+				Command string
+				Args    []string
+			}
+		}
+	}
+	_ = json.Unmarshal(settings, &s)
+	in, _ := json.Marshal(input)
+	out := ""
+	for _, group := range s.Hooks[event] {
+		for _, h := range group.Hooks {
+			cmd := exec.Command(h.Command, h.Args...)
+			cmd.Stdin, cmd.Stderr = bytes.NewReader(in), os.Stderr
+			b, err := cmd.Output()
+			if err != nil {
+				fmt.Fprintf(os.Stderr, "fakeclaude: %s hook: %v\n", event, err)
+			}
+			out += string(b)
+		}
+	}
+	return out
 }
 
 func authStatus(configDir string, configDirSet bool) int {

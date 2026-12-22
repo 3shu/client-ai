@@ -1,5 +1,6 @@
-// Package claude talks to Claude Code. Week 1 only checks an instance with
-// `claude auth status`; launching sessions arrives in week 4.
+// Package claude talks to Claude Code: it checks an instance with
+// `claude auth status` and translates the effective policy into the settings
+// of a session.
 package claude
 
 import (
@@ -28,20 +29,31 @@ type AuthStatus struct {
 // Prober checks an instance.
 type Prober interface {
 	AuthStatus(ctx context.Context, inst core.ClaudeInstance) (AuthStatus, error)
+	Version(ctx context.Context, inst core.ClaudeInstance) (Version, error)
 }
 
 // ErrExecutableMissing means the instance's executable cannot be run.
 var ErrExecutableMissing = errors.New("Claude Code executable not found")
 
-// InstanceEnv returns base with CLAUDE_CONFIG_DIR set to the instance's
-// directory, or removed when the instance has none. An inherited value is
-// never kept: from a terminal with the work environment, the personal
-// instance would otherwise open the work account.
+// inheritedVariable reports whether a variable belongs to Claude Code or its
+// API: account, server, model or instance.
+func inheritedVariable(name string) bool {
+	if platform.EnvKeyEqual("a", "A") {
+		name = strings.ToUpper(name)
+	}
+	return strings.HasPrefix(name, "ANTHROPIC_") || strings.HasPrefix(name, "CLAUDE")
+}
+
+// InstanceEnv returns base without any inherited variable of Claude Code,
+// and with CLAUDE_CONFIG_DIR set to the instance's directory if it has one.
+// From a terminal with the work environment the personal instance would
+// otherwise open the work account, and an exported key or token would make
+// any instance use another account.
 func InstanceEnv(base []string, inst core.ClaudeInstance) []string {
 	env := make([]string, 0, len(base)+1)
 	for _, kv := range base {
 		k, _, _ := strings.Cut(kv, "=")
-		if platform.EnvKeyEqual(k, ConfigDirEnv) {
+		if inheritedVariable(k) {
 			continue
 		}
 		env = append(env, kv)
@@ -87,6 +99,21 @@ func (p ExecProber) AuthStatus(ctx context.Context, inst core.ClaudeInstance) (A
 		return AuthStatus{}, fmt.Errorf("%s auth status falló: %w: %s", inst.Executable, runErr, msg)
 	}
 	return AuthStatus{}, fmt.Errorf("%s auth status no devolvió el JSON esperado: %w", inst.Executable, parseErr)
+}
+
+// Version implements Prober.
+func (p ExecProber) Version(ctx context.Context, inst core.ClaudeInstance) (Version, error) {
+	base := p.Env
+	if base == nil {
+		base = os.Environ()
+	}
+	cmd := exec.CommandContext(ctx, inst.Executable, "--version")
+	cmd.Env = InstanceEnv(base, inst)
+	out, err := cmd.Output()
+	if err != nil {
+		return Version{}, fmt.Errorf("%s --version falló: %w", inst.Executable, err)
+	}
+	return ParseVersion(string(out))
 }
 
 // parseStatus reads the first JSON object in out.

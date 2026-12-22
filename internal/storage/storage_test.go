@@ -84,7 +84,7 @@ func TestMigrateTwiceIsIdempotent(t *testing.T) {
 	if v := version(t, s); v != LatestVersion() {
 		t.Fatalf("version = %d, want %d", v, LatestVersion())
 	}
-	want := []string{"organizations", "project_dependencies", "projects"}
+	want := []string{"audit_events", "organizations", "project_dependencies", "projects", "sessions", "sqlite_sequence"}
 	if got := tables(t, s); !reflect.DeepEqual(got, want) {
 		t.Fatalf("tables = %v, want %v", got, want)
 	}

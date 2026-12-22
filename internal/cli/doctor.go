@@ -353,37 +353,46 @@ func checkInstances(ctx context.Context, d Deps, st *state) []check {
 		if len(scopesOf[n]) > 0 {
 			c.name += " (" + strings.Join(scopesOf[n], ", ") + ")"
 		}
-		want := inst.ConfigDir
-		if want == "" {
-			want = core.DefaultClaudeConfigDir(st.home)
-		}
-		if inst.Executable == "" {
-			c.status, c.detail = statusError, "sin ejecutable en config.yaml"
-			c.hint = "Escribe claude.instances." + n + ".executable con la ruta absoluta de Claude Code."
-			out = append(out, c)
-			continue
-		}
-		pctx, cancel := context.WithTimeout(ctx, probeTimeout)
-		status, err := d.prober().AuthStatus(pctx, inst)
-		cancel()
-		switch {
-		case errors.Is(err, claude.ErrExecutableMissing):
-			c.status, c.detail = statusError, "el ejecutable no existe: "+inst.Executable
-			c.hint = "Corrige claude.instances." + n + ".executable en config.yaml. Esta instancia no se sustituye por otra."
-		case err != nil:
-			c.status, c.detail = statusError, err.Error()
-			c.hint = "Comprueba que esa instancia de Claude Code funciona. Esta instancia no se sustituye por otra."
-		case !platform.SamePath(status.ConfigDirectory, want):
-			c.status = statusError
-			c.detail = fmt.Sprintf("informa el directorio %s, pero config.yaml registra %s", status.ConfigDirectory, want)
-			c.hint = "Corrige claude.instances." + n + ".config_dir en config.yaml."
-		case !status.LoggedIn:
-			c.status, c.detail = statusError, "sin sesión iniciada en "+st.display(want)
-			c.hint = "Abre esa instancia de Claude Code e inicia sesión. Esta instancia no se sustituye por otra."
-		default:
-			c.detail = "sesión iniciada en " + st.display(want)
-		}
+		checkInstance(ctx, d, st, inst, &c)
 		out = append(out, c)
 	}
 	return out
+}
+
+// checkInstance completes c with the state of one instance. start uses it
+// too, so both accept the same instances.
+func checkInstance(ctx context.Context, d Deps, st *state, inst core.ClaudeInstance, c *check) {
+	want := instanceDir(st, inst)
+	if inst.Executable == "" {
+		c.status, c.detail = statusError, "sin ejecutable en config.yaml"
+		c.hint = "Escribe claude.instances." + inst.Name + ".executable con la ruta absoluta de Claude Code."
+		return
+	}
+	ctx, cancel := context.WithTimeout(ctx, probeTimeout)
+	defer cancel()
+	status, err := d.prober().AuthStatus(ctx, inst)
+	switch {
+	case errors.Is(err, claude.ErrExecutableMissing):
+		c.status, c.detail = statusError, "el ejecutable no existe: "+inst.Executable
+		c.hint = "Corrige claude.instances." + inst.Name + ".executable en config.yaml. Esta instancia no se sustituye por otra."
+	case err != nil:
+		c.status, c.detail = statusError, err.Error()
+		c.hint = "Comprueba que esa instancia de Claude Code funciona. Esta instancia no se sustituye por otra."
+	case !platform.SamePath(status.ConfigDirectory, want):
+		c.status = statusError
+		c.detail = fmt.Sprintf("informa el directorio %s, pero config.yaml registra %s", status.ConfigDirectory, want)
+		c.hint = "Corrige claude.instances." + inst.Name + ".config_dir en config.yaml."
+	case !status.LoggedIn:
+		c.status, c.detail = statusError, "sin sesión iniciada en "+st.display(want)
+		c.hint = "Abre esa instancia de Claude Code e inicia sesión. Esta instancia no se sustituye por otra."
+	default:
+		c.detail = "sesión iniciada en " + st.display(want)
+	}
+}
+
+func instanceDir(st *state, inst core.ClaudeInstance) string {
+	if inst.ConfigDir != "" {
+		return inst.ConfigDir
+	}
+	return core.DefaultClaudeConfigDir(st.home)
 }

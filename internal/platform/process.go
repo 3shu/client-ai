@@ -12,9 +12,8 @@ const waitDelay = 5 * time.Second
 // Terminate ends all of them, and any still running when the child exits
 // are ended too, so nothing is left behind.
 //
-// Not yet for an interactive Claude Code: on Unix the child gets its own
-// process group, which is not the terminal's foreground group. The
-// launcher (week 4) hands it the terminal.
+// Not for an interactive Claude Code: on Unix the child gets its own process
+// group, which is not the terminal's foreground group. See RunInteractive.
 type Process struct {
 	cmd  *exec.Cmd
 	sys  processSys

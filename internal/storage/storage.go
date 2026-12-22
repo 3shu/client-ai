@@ -1,8 +1,8 @@
 // Package storage keeps client-ai's structured state in SQLite
-// (modernc.org/sqlite, without CGO). Week 1 holds only the identity
-// tables: organizations, projects and project_dependencies. The YAML files
-// remain the source of truth; these rows are a copy for queries and
-// foreign keys, and `doctor` reports any difference.
+// (modernc.org/sqlite, without CGO). For the identity tables
+// (organizations, projects and project_dependencies) the YAML files remain
+// the source of truth; the rows are a copy for queries and foreign keys, and
+// `doctor` reports any difference. sessions and audit_events live only here.
 package storage
 
 import (

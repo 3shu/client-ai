@@ -96,7 +96,7 @@ func NewRootCmd(d Deps) *cobra.Command {
 	}
 	root.SetOut(d.Out)
 	root.SetErr(d.Err)
-	root.AddCommand(newInitCmd(d), newProjectCmd(d), newConfigCmd(d), newDoctorCmd(d))
+	root.AddCommand(newInitCmd(d), newProjectCmd(d), newConfigCmd(d), newDoctorCmd(d), newStartCmd(d), newHookCmd(d))
 	return root
 }
 
@@ -111,10 +111,25 @@ func isTerminal(f *os.File) bool {
 	return err == nil && info.Mode()&os.ModeCharDevice != 0
 }
 
+// exitError ends the command with a given exit code.
+type exitError struct {
+	code int
+	msg  string // printed to stderr as is
+}
+
+func (e exitError) Error() string { return fmt.Sprintf("exit %d: %s", e.code, e.msg) }
+
 func run(d Deps, args []string) int {
 	root := NewRootCmd(d)
 	root.SetArgs(args)
 	if err := root.Execute(); err != nil {
+		var exit exitError
+		if errors.As(err, &exit) {
+			if exit.msg != "" {
+				fmt.Fprintln(d.Err, exit.msg)
+			}
+			return exit.code
+		}
 		if !errors.Is(err, errReported) {
 			fmt.Fprintf(d.Err, "Error: %v\n", err)
 		}

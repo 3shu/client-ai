@@ -66,6 +66,17 @@ func intersect(k Key, cur, next []string) (out, excess any) {
 // the domain itself.
 var hostRe = regexp.MustCompile(`(?i)^(\*\.)?[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)*$`)
 
+// HostAllowed reports whether a list of network.allowed_hosts admits host.
+func HostAllowed(patterns []string, host string) bool {
+	host = strings.TrimSuffix(strings.ToLower(host), ".")
+	for _, p := range patterns {
+		if host != "" && !strings.HasPrefix(host, "*") && hostCovers(p, host) {
+			return true
+		}
+	}
+	return false
+}
+
 // hostCovers reports whether pattern p admits everything h admits.
 func hostCovers(p, h string) bool {
 	if p == h {

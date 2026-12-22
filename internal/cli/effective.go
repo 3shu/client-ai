@@ -15,15 +15,17 @@ import (
 
 // loadEffective identifies a repository, by id or by the folder dir, and
 // resolves its policy from the files of its scope only. The policy is nil
-// when the diagnostics have errors.
-func loadEffective(ctx context.Context, d Deps, st *state, id, dir string, task *policy.Values) (project.Project, *policy.Effective, core.Diagnostics, error) {
+// when the diagnostics have errors. confirm, if not nil, may accept an ID-201
+// and no other error.
+func loadEffective(ctx context.Context, d Deps, st *state, id, dir string, task *policy.Values, confirm func(core.Diagnostic) bool) (project.Project, *policy.Effective, core.Diagnostics, error) {
 	// Without every organization's remote patterns, one of its
 	// repositories could pass as personal.
 	if st.orgDiags.HasErrors() {
 		return project.Project{}, nil, st.orgDiags, nil
 	}
 	p, diags, err := st.registry.Identify(ctx, d.git(), st.remotePatterns(), id, dir)
-	if err != nil || diags.HasErrors() {
+	confirmed := err == nil && confirm != nil && len(diags) == 1 && diags[0].Code == core.CodeRemoteMismatch && confirm(diags[0])
+	if err != nil || (diags.HasErrors() && !confirmed) {
 		return p, nil, diags, err
 	}
 	file, err := st.paths.ProfileFile(p.Scope())

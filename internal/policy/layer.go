@@ -77,7 +77,7 @@ func decode(k Key, n *yaml.Node) any {
 		return i
 	case KindBool:
 		return boolOf(n)
-	case KindEnumList, KindTextList, KindHostList:
+	case KindEnumList, KindTextList, KindHostList, KindDirList:
 		var items []string
 		for _, item := range n.Content {
 			items = append(items, item.Value)
@@ -88,12 +88,16 @@ func decode(k Key, n *yaml.Node) any {
 }
 
 // normalize returns a new list without repetitions: enum lists in schema
-// order, and host lists in lowercase without hosts another pattern covers.
+// order, host lists in lowercase without hosts another pattern covers, and
+// folders without a final separator.
 func normalize(k Key, items []string) []string {
 	out := []string{}
 	for _, s := range items {
 		if k.Kind == KindHostList {
 			s = strings.ToLower(s)
+		}
+		if k.Kind == KindDirList {
+			s = strings.TrimRight(s, `/\`)
 		}
 		if !contains(out, s) {
 			out = append(out, s)

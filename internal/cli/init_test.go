@@ -20,7 +20,13 @@ import (
 	"github.com/3shu/client-ai/internal/testenv"
 )
 
-func TestMain(m *testing.M) { testenv.Main(m) }
+// The hooks of a session run client-ai, which here is the test binary.
+func TestMain(m *testing.M) {
+	if len(os.Args) > 1 && os.Args[1] == "hook" {
+		os.Exit(run(Deps{Out: os.Stdout, Err: os.Stderr, In: os.Stdin}, os.Args[1:]))
+	}
+	testenv.Main(m)
+}
 
 // caseHome gives the test its own home directory inside the isolated one,
 // with the two Claude configuration directories already present.

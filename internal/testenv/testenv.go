@@ -31,6 +31,10 @@ type Invocation struct {
 	Args               []string `json:"args"`
 	ClaudeConfigDirSet bool     `json:"claude_config_dir_set"`
 	ClaudeConfigDir    string   `json:"claude_config_dir"`
+	Inherited          []string `json:"inherited"` // names of the ANTHROPIC_* and CLAUDE* variables
+	Dir                string   `json:"dir"`
+	Settings           string   `json:"settings"` // content of the --settings file
+	Context            string   `json:"context"`  // what the SessionStart hooks printed
 }
 
 var state struct {
@@ -206,6 +210,7 @@ func Invocations(t testing.TB) []Invocation {
 	defer f.Close()
 	var out []Invocation
 	sc := bufio.NewScanner(f)
+	sc.Buffer(nil, 1<<20) // a line holds the settings of a session
 	for sc.Scan() {
 		var inv Invocation
 		if err := json.Unmarshal(sc.Bytes(), &inv); err != nil {

@@ -176,6 +176,9 @@ func check(t *testing.T, r *Registry, id, dir, want, code, text string) {
 		}
 		return
 	}
+	if (p.ID != "") != (code == core.CodeRemoteMismatch) {
+		t.Errorf("project %q with %s: only ID-201 can be confirmed", p.ID, code)
+	}
 	if len(diags) != 1 || diags[0].Code != code || diags[0].Severity != core.SeverityError {
 		t.Fatalf("diagnostics = %v, want one %s", diags, code)
 	}

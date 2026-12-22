@@ -173,3 +173,19 @@ func TestFixedRules(t *testing.T) {
 		}
 	}
 }
+
+func TestRedactText(t *testing.T) {
+	in := "ok line\n-----BEGIN RSA " + "PRIVATE KEY-----\nMIIabc\n-----END RSA " + "PRIVATE KEY-----\nDB_PASSWORD=hunter2hunter2\n\"api_key\": \"abcdef123\"\nend"
+	got := Redact(in)
+	for _, leak := range []string{"MIIabc", "hunter2", "abcdef123"} {
+		if strings.Contains(got, leak) {
+			t.Errorf("Redact leaves %q: %s", leak, got)
+		}
+	}
+	if !strings.HasPrefix(got, "ok line\n") || !strings.HasSuffix(got, "\nend") {
+		t.Errorf("Redact removed other text: %s", got)
+	}
+	if got := Redact("-----BEGIN " + "PRIVATE KEY-----\nMIIabc"); strings.Contains(got, "MIIabc") {
+		t.Errorf("unfinished key: %s", got)
+	}
+}

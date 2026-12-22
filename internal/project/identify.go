@@ -14,7 +14,8 @@ import (
 // Identify returns the project registered as id or, when id is empty, the
 // one whose repository contains dir. It contrasts path, remote and registry
 // (docs/politicas.md, "Identificación del repositorio") and never assumes
-// that a repository is personal: any discrepancy is an error. patterns are
+// that a repository is personal: any discrepancy is an error. Only ID-201
+// comes with the project, because start lets the user confirm it. patterns are
 // the remote patterns of every organization; the caller must have loaded
 // them without errors.
 func (r *Registry) Identify(ctx context.Context, git Git, patterns map[string][]string, id, dir string) (Project, core.Diagnostics, error) {
@@ -90,9 +91,10 @@ func (r *Registry) Identify(ctx context.Context, git Git, patterns map[string][]
 		}
 	}
 	if actual != p.Remote {
-		return fail(core.CodeRemoteMismatch, p.File,
+		_, diags, _ := fail(core.CodeRemoteMismatch, p.File,
 			fmt.Sprintf("El remote de %s no coincide con el registro. Registrado: %s. Actual: %s.", p.ID, orNone(p.Remote), orNone(actual)),
 			"Si el cambio es correcto, actualiza project.repository_url en su archivo.")
+		return p, diags, nil
 	}
 	return p, nil, nil
 }

@@ -70,7 +70,7 @@ la política.`,
 			if ctx == nil {
 				ctx = context.Background()
 			}
-			p, eff, diags, err := loadEffective(ctx, d, st, id, dir, nil)
+			p, eff, diags, err := loadEffective(ctx, d, st, id, dir, nil, nil)
 			if err != nil {
 				return err
 			}

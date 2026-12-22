@@ -240,6 +240,7 @@ func TestDefaultsMatchPolicyDocument(t *testing.T) {
 		{"policy.permissions.infrastructure", "ask"},
 		{"policy.permissions.production", "deny"},
 		{"policy.commands.deny", []string{}},
+		{"policy.workspace.additional_directories", []string{}},
 		{"policy.network.allowed_hosts", []string{}},
 		{"policy.mcp.allowed_servers", []string{}},
 		{"policy.quality.tests_required", false},

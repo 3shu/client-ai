@@ -1,14 +1,16 @@
 # Contexto de client-ai
 
-Actualizado el 21 de diciembre de 2026 (cierre de la semana 3).
+Actualizado el 21 de diciembre de 2026 (semana 4 en curso).
 
 ## Qué se construye
 
 Un desarrollador ejecuta `client-ai start` dentro de un repositorio. La herramienta identifica a qué ámbito pertenece, calcula la política efectiva, abre la instancia correcta de Claude Code con esa configuración y guarda un resumen al cerrar.
 
+**Objetivo:** llevar a esta herramienta las mejores prácticas de [gentle-ai](https://github.com/Gentleman-Programming/gentle-ai), dentro de las reglas de aislamiento y permisos de `CLAUDE.md`. Qué se adopta, qué no y en qué semana está en `docs/practicas-gentle-ai.md`.
+
 - **Carpeta del proyecto:** `/Users/3shumac/Documents/apps/go/client-ai`
 - **Desarrollo:** macOS. El producto también debe funcionar en Linux y Windows.
-- **Estado:** semana 1 cerrada el 21 de diciembre de 2026 (`docs/plan-semana-1.md`). Semana 2 cerrada el mismo día (`docs/plan-semana-2.md`), con la CI en verde en macOS, Linux y Windows. Semana 3 cerrada el mismo día (`docs/plan-semana-3.md`), también con la CI en verde. Siguiente: plan de la semana 4.
+- **Estado:** semana 1 cerrada el 21 de diciembre de 2026 (`docs/plan-semana-1.md`). Semana 2 cerrada el mismo día (`docs/plan-semana-2.md`), con la CI en verde en macOS, Linux y Windows. Semana 3 cerrada el mismo día (`docs/plan-semana-3.md`), también con la CI en verde. En curso: semana 4 (`docs/plan-semana-4.md`), con el código terminado; faltan la CI y una sesión real en cada instancia.
 
 ## Las dos instancias de Claude Code
 
@@ -84,11 +86,20 @@ Puntos técnicos:
 - De `preferences.tools` se quitan las herramientas de servidores MCP no permitidos (`mcp__<servidor>__…`); las demás pasan como preferencia y no conceden permisos.
 - `ID-204` (tareas con varios repositorios) se implementa con el primer comando que acepte más de un proyecto.
 - La confirmación de `ID-201` llega con `start` (semana 4); hasta entonces es un error.
+- El objetivo es adoptar las mejores prácticas de gentle-ai (21 de diciembre de 2026). No se adoptan `bypassPermissions`, la escritura en `~/.claude` ni la búsqueda de memoria entre ámbitos.
+- Las sesiones de `client-ai` no cargan los ajustes personales de la instancia (`settings.json` y sus plugins); los del repositorio se conservan.
+- El plan de la semana 4 está aprobado (21 de diciembre de 2026): `docs/plan-semana-4.md`.
+- El resumen de sesión contiene el último mensaje de Claude y los datos de Git; no se pide a Claude que lo redacte.
+- `start` exige Claude Code 2.1.354 como mínimo y acepta las versiones posteriores.
+- En la semana 4 no se carga ningún servidor MCP; se avisa si la política permite alguno. Falta decidir dónde se guarda la definición autorizada de cada servidor.
+- La política admite `workspace.additional_directories`, vacía por defecto, para abrir a los comandos carpetas como las cachés de herramientas (21 de diciembre de 2026).
+- Claude Code real solo se usa en la comprobación manual de la tarea 1 de la semana 4, con HOME temporal y modelo simulado. Las pruebas automáticas siguen con el ejecutable falso.
 
 ## Propuestas sin confirmar
 
 - El producto y el comando se llaman `client-ai`, igual que la carpeta.
 - El Security Reviewer usa Opus, o Sonnet si la política no permite Opus.
+- Dos cambios a la especificación inspirados en gentle-ai: un solo documento por tarea y no separar código, pruebas y documentación entre agentes (`docs/practicas-gentle-ai.md`).
 - Los documentos de cada tarea se versionan en el repositorio donde se trabaja.
 - El modelo principal se elige automáticamente solo con `client-ai start --task "…"`.
 
@@ -122,6 +133,8 @@ El Foundation MVP incluye `init`, `project add`, `doctor` y `start`.
 
 - `docs/primeros-pasos.md`: preparación de la carpeta y primera sesión.
 - `docs/especificacion.md`: copia de la [especificación](https://claude.ai/artifact/Nf5Xi1oFh48okkAda7u47E).
+- `docs/practicas-gentle-ai.md`: prácticas de gentle-ai que se adoptan, por semana.
+- `docs/plan-semana-4.md`: plan aprobado, en curso.
 - `docs/politicas.md`: copia de las [políticas y configuración por capas](https://claude.ai/artifact/Sw4tdgKQWd3xDav5rbxrFX).
 - El [diseño del orquestador](https://claude.ai/artifact/EjL5SVZMr9FGdnRCRmmFcb) sigue en redacción y todavía no tiene copia aquí.
 

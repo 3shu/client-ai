@@ -30,6 +30,14 @@ var secretValue = []*regexp.Regexp{
 	regexp.MustCompile(`\b[a-zA-Z][a-zA-Z0-9+.-]*://[^/\s:@]+:[^/\s@]+@`),                 // URL with user:password
 }
 
+// pemBlock is a whole private key, even if its end is missing: secretValue
+// only recognizes the first line.
+var pemBlock = regexp.MustCompile(`(?s)-----BEGIN [A-Z ]*PRIVATE KEY-----.*?(?:-----END [A-Z ]*PRIVATE KEY-----|\z)`)
+
+// assignment is a secret given by the name of its key, as in .env files,
+// JSON or YAML.
+var assignment = regexp.MustCompile(`(?i)([\w-]*(?:password|passwd|passphrase|secret|token|api[_-]?key|access[_-]?key|private[_-]?key)[\w-]*["']?\s*[=:]\s*["']?)[^\s"']{6,}`)
+
 // secretKeyParts are fragments of key names that usually hold a secret.
 var secretKeyParts = []string{
 	"password", "passwd", "passphrase", "secret", "token", "api_key", "apikey",
@@ -70,6 +78,8 @@ func sensitiveKey(key string) bool {
 // Redact replaces every known credential format in s with Hidden. It is
 // meant for text that will be shown or logged.
 func Redact(s string) string {
+	s = pemBlock.ReplaceAllString(s, Hidden)
+	s = assignment.ReplaceAllString(s, "${1}"+Hidden)
 	for _, re := range secretValue {
 		s = re.ReplaceAllString(s, Hidden)
 	}

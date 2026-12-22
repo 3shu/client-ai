@@ -54,6 +54,7 @@ const (
 	KindEnumList             // list of Values
 	KindTextList             // list of non-empty strings
 	KindHostList             // list of hosts: exact names or *.domain
+	KindDirList              // list of folders: absolute or under ~/
 )
 
 // Merge is how a key is combined across layers.
@@ -116,6 +117,7 @@ var schema = func() []Key {
 		policyKey("permissions.execute", KindEnum, permission, MergeStrictest, "ask"),
 		policyKey("permissions.infrastructure", KindEnum, permission, MergeStrictest, "ask"),
 		policyKey("permissions.production", KindEnum, permission, MergeStrictest, "deny"),
+		policyKey("workspace.additional_directories", KindDirList, nil, MergeIntersection, []string{}),
 		policyKey("commands.deny", KindTextList, nil, MergeUnion, []string{}),
 		policyKey("network.allowed_hosts", KindHostList, nil, MergeIntersection, []string{}),
 		policyKey("mcp.allowed_servers", KindTextList, nil, MergeIntersection, []string{}),
@@ -155,6 +157,7 @@ var orgFileOf = map[string]string{
 	"memory":      "policy",
 	"permissions": "security",
 	"commands":    "security",
+	"workspace":   "security",
 	"network":     "security",
 	"mcp":         "security",
 	"models":      "models",

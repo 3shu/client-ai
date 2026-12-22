@@ -16,7 +16,10 @@ import (
 func TestMain(m *testing.M) { testenv.Main(m) }
 
 func TestInstanceEnv(t *testing.T) {
-	base := []string{"PATH=/bin", "CLAUDE_CONFIG_DIR=/inherited/work", "HOME=/home/me"}
+	base := []string{"PATH=/bin", "CLAUDE_CONFIG_DIR=/inherited/work", "HOME=/home/me",
+		// Any of these would change the account, the server or the model.
+		"ANTHROPIC_API_KEY=k", "ANTHROPIC_AUTH_TOKEN=t", "ANTHROPIC_BASE_URL=u", "ANTHROPIC_MODEL=opus",
+		"CLAUDE_CODE_OAUTH_TOKEN=t", "CLAUDE_CODE_USE_BEDROCK=1", "CLAUDECODE=1"}
 	tests := []struct {
 		name string
 		inst core.ClaudeInstance

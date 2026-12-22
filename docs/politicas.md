@@ -99,6 +99,7 @@ Se puede definir en las capas 2, 3, 4 y 5.
 | `permissions.infrastructure` | Igual | Igual | `ask` |
 | `permissions.production` | Igual | Igual | `deny`, fijo |
 | `commands.deny` | Lista de patrones | Unión | Vacía |
+| `workspace.additional_directories` | Lista de carpetas | Intersección | Vacía |
 | `network.allowed_hosts` | Lista de hosts | Intersección | Vacía |
 | `mcp.allowed_servers` | Lista de identificadores | Intersección | Vacía |
 | `quality.tests_required` | Booleano | Gana `true` | `false` |
@@ -107,6 +108,10 @@ Se puede definir en las capas 2, 3, 4 y 5.
 | `memory.share_between_projects` | Booleano | Gana `false` | `false` |
 
 - `read` y `write` se refieren solo al workspace autorizado.
+- `workspace.additional_directories` abre carpetas a los comandos, para las cachés de herramientas (`~/go/pkg/mod`). Forman parte del workspace autorizado solo para ellos: las herramientas de archivos del agente siguen dentro del repositorio. Con `write: deny` quedan en solo lectura.
+  - Cada una es una ruta absoluta o empieza por `~/`, sin comodines ni `..`. La intersección compara el texto, así que las capas deben escribirla igual.
+  - `start` se detiene (`CFG-003`) si una coincide con un proyecto registrado, `~/.client-ai`, una instancia, la carpeta personal entera o un lugar con credenciales. Si no existe, no se abre y se avisa.
+  - Conviene indicar la caché exacta. Una carpeta con programas, como `~/go/bin`, dejaría que un comando modificara lo que después se ejecuta fuera del sandbox.
 - Si se usan patrones en `network.allowed_hosts`, un host pasa solo cuando lo admiten todas las capas que definen la lista. La lista no incluye el tráfico propio de Claude Code hacia el modelo.
 - Los pasos válidos son `explore`, `diagnose`, `proposal`, `specification`, `design`, `tasks`, `plan`, `implement`, `apply` y `verify`. Se ejecutan en el orden del workflow, no en el de la lista.
 
@@ -245,7 +250,7 @@ exceptions:
 
 ### `organizations/company/security.yaml`
 
-Contiene `permissions`, `commands`, `network` y `mcp`.
+Contiene `permissions`, `commands`, `workspace`, `network` y `mcp`.
 
 ```yaml
 schema_version: 1

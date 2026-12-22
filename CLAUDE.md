@@ -4,9 +4,9 @@ CLI local en Go que prepara, limita y registra sesiones de Claude Code sobre var
 
 @context.md
 
-## Fase actual: semana 3 cerrada
+## Fase actual: semana 4 en curso
 
-La semana 2 (`docs/plan-semana-2.md`) se cerró el 21 de diciembre de 2026: `internal/platform` cubre rutas, ejecutables, permisos, sandbox y procesos en macOS, Linux y Windows, y la CI de GitHub Actions pasa en los tres. La semana 3 (`docs/plan-semana-3.md`) se cerró el mismo día: `config show` identifica el repositorio y explica su política efectiva, con la CI en verde en los tres. La siguiente fase es la semana 4 (Claude Adapter e instancias). Antes de escribir código se presenta su plan y se espera la aprobación de Mario. No se adelanta nada de las semanas 5 en adelante (orquestador).
+La semana 2 (`docs/plan-semana-2.md`) se cerró el 21 de diciembre de 2026: `internal/platform` cubre rutas, ejecutables, permisos, sandbox y procesos en macOS, Linux y Windows, y la CI de GitHub Actions pasa en los tres. La semana 3 (`docs/plan-semana-3.md`) se cerró el mismo día: `config show` identifica el repositorio y explica su política efectiva, con la CI en verde en los tres. La fase actual es la semana 4 (Claude Adapter e instancias), con el plan aprobado en `docs/plan-semana-4.md`. No se adelanta nada de las semanas 5 en adelante (orquestador).
 
 ## Cómo trabajar
 

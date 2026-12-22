@@ -132,6 +132,8 @@ func TestMergePolicy(t *testing.T) {
 		{"strictest: personal allow over default ask", layers{org: "-", project: perm("execute", "allow")}, "permissions.execute", "allow", ""},
 		{"intersection", layers{org: list("mcp", "allowed_servers", "[github, jira]"), project: list("mcp", "allowed_servers", "[github, postgres-dev]")}, "mcp.allowed_servers", []string{"github"}, "AVI-301"},
 		{"intersection: empty list allows nothing", layers{org: list("mcp", "allowed_servers", "[github]"), project: list("mcp", "allowed_servers", "[]")}, "mcp.allowed_servers", []string{}, ""},
+		{"directories: organization silent", layers{project: list("workspace", "additional_directories", "[~/x]")}, "workspace.additional_directories", []string{}, "AVI-301"},
+		{"directories: both", layers{org: list("workspace", "additional_directories", "[~/x/, ~/y]"), project: list("workspace", "additional_directories", "[~/x]")}, "workspace.additional_directories", []string{"~/x"}, ""},
 		{"intersection: organization silent", layers{project: list("network", "allowed_hosts", "[github.com]")}, "network.allowed_hosts", []string{}, "AVI-301"},
 		{"union", layers{org: list("commands", "deny", `["a *"]`), project: list("commands", "deny", `["b *", "a *"]`)}, "commands.deny", []string{"a *", "b *"}, ""},
 		{"union: workflow order, verify always", layers{org: list("workflow", "required_steps", "[implement, plan]")}, "workflow.required_steps", []string{"plan", "implement", "verify"}, ""},
@@ -239,6 +241,19 @@ func TestHostPatterns(t *testing.T) {
 		diags := validate(t, orgSec, "policy: {network: {allowed_hosts: ['"+host+"']}}")
 		if got := codes(diags); (got == "") != ok || (!ok && got != "CFG-003") {
 			t.Errorf("%q: codes = %q, want valid = %v", host, got, ok)
+		}
+	}
+}
+
+func TestAdditionalDirectories(t *testing.T) {
+	for dir, ok := range map[string]bool{
+		"~/go/pkg/mod": true, "~/.cache/": true, filepath.Join(testRoot, "cache"): true,
+		"~": false, "~/": false, "~/.": false, "/": false, "cache": false, "./x": false, "~other/x": false,
+		"~/a/../..": false, "~/*": false, "~/a/[b]": false,
+	} {
+		diags := validate(t, orgSec, "policy: {workspace: {additional_directories: ['"+dir+"']}}")
+		if got := codes(diags); (got == "") != ok || (!ok && got != "CFG-003") {
+			t.Errorf("%q: codes = %q, want valid = %v", dir, got, ok)
 		}
 	}
 }

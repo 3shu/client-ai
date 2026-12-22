@@ -2,6 +2,8 @@ package policy
 
 import (
 	"fmt"
+	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -197,7 +199,7 @@ func (v *validator) value(def Key, full string, n *yaml.Node) {
 		if !isString(n) || strings.TrimSpace(n.Value) == "" {
 			v.add(core.CodeInvalidValue, n, fmt.Sprintf("Valor no admitido en %s: %s", full, show(n)), hint)
 		}
-	case KindEnumList, KindTextList, KindHostList:
+	case KindEnumList, KindTextList, KindHostList, KindDirList:
 		if n.Kind != yaml.SequenceNode {
 			v.add(core.CodeInvalidValue, n, full+" debe ser una lista.", hint)
 			return
@@ -209,6 +211,9 @@ func (v *validator) value(def Key, full string, n *yaml.Node) {
 			}
 			if ok && def.Kind == KindHostList {
 				ok = hostRe.MatchString(item.Value)
+			}
+			if ok && def.Kind == KindDirList {
+				ok = validDir(item.Value)
 			}
 			if !ok {
 				v.add(core.CodeInvalidValue, item, fmt.Sprintf("Elemento no admitido en %s: %s", full, show(item)), hint)
@@ -303,10 +308,22 @@ func acceptedHint(def Key) string {
 		return "Una lista con valores de: " + strings.Join(def.Values, ", ") + "."
 	case KindTextList:
 		return "Una lista de textos no vacíos, por ejemplo [a, b]."
+	case KindDirList:
+		return "Una carpeta con ruta absoluta o que empiece por ~/, sin comodines ni .., por ejemplo [~/go/pkg/mod]."
 	case KindHostList:
 		return "Un host exacto o *.dominio, sin protocolo, puerto ni ruta, por ejemplo [github.com, \"*.npmjs.org\"]."
 	}
 	return ""
+}
+
+// validDir accepts one folder. Whether it overlaps something that must stay
+// closed depends on the computer, and start checks it.
+func validDir(s string) bool {
+	rest, underHome := strings.CutPrefix(filepath.ToSlash(s), "~/")
+	if strings.ContainsAny(s, "*?[]{}") || slices.Contains(strings.Split(rest, "/"), "..") {
+		return false
+	}
+	return strings.Trim(rest, "/.") != "" && (underHome || filepath.IsAbs(s))
 }
 
 func isGroup(block, path string) bool {
