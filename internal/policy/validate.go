@@ -323,6 +323,8 @@ func validDir(s string) bool {
 	if strings.ContainsAny(s, "*?[]{}") || slices.Contains(strings.Split(rest, "/"), "..") {
 		return false
 	}
+	// Without its volume, the root of a Windows drive is "/", as on Unix.
+	rest = rest[len(filepath.VolumeName(rest)):]
 	return strings.Trim(rest, "/.") != "" && (underHome || filepath.IsAbs(s))
 }
 

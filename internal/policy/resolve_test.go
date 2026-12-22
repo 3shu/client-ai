@@ -246,10 +246,16 @@ func TestHostPatterns(t *testing.T) {
 }
 
 func TestAdditionalDirectories(t *testing.T) {
+	// On Windows a path without a drive, such as \cfg, is not absolute.
+	cache, err := filepath.Abs(filepath.Join(testRoot, "cache"))
+	if err != nil {
+		t.Fatal(err)
+	}
 	for dir, ok := range map[string]bool{
-		"~/go/pkg/mod": true, "~/.cache/": true, filepath.Join(testRoot, "cache"): true,
+		"~/go/pkg/mod": true, "~/.cache/": true, cache: true,
 		"~": false, "~/": false, "~/.": false, "/": false, "cache": false, "./x": false, "~other/x": false,
 		"~/a/../..": false, "~/*": false, "~/a/[b]": false,
+		filepath.VolumeName(cache) + string(filepath.Separator): false, // D:\ on Windows
 	} {
 		diags := validate(t, orgSec, "policy: {workspace: {additional_directories: ['"+dir+"']}}")
 		if got := codes(diags); (got == "") != ok || (!ok && got != "CFG-003") {
