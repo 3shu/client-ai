@@ -140,7 +140,7 @@ Cada tarea empieza por sus pruebas y termina con `gofmt -l .`, `go vet ./...` y 
 | 6 | Comandos `memory` | Aprobar, rechazar, saltar, reemplazar y borrar; sin terminal, los que escriben no hacen nada | Sí |
 | 7 | Memoria automática desactivada, `client-ai memory` denegado y líneas de `start` | Un repositorio que define la misma variable no cambia el resultado | Sí |
 | 8 | Recorrido completo con el modelo simulado | Una decisión propuesta en una sesión, aprobada, llega a la siguiente; una candidata no llega; otro proyecto y otro ámbito no la reciben; repositorio e instancias intactos | Sí |
-| 9 | Cierre | CI en verde en los tres tras el push de Mario; con su permiso, una sesión real en cada instancia | |
+| 9 | Cierre | CI en verde en los tres tras el push de Mario; con su permiso, una sesión real en cada instancia | Sí |
 
 ## Recorrido completo (tarea 8)
 
@@ -151,6 +151,15 @@ El 22 de diciembre de 2026, con el binario compilado, Claude Code 2.1.356 en un 
 - El repositorio pedía activar la memoria automática (`AVI-305`) y siguió desactivada. Los repositorios quedaron sin cambios y sin archivos de sesión.
 - `memory add` y `start` con `/dev/null` como entrada se rechazan.
 - **Corrección durante la revisión:** el resumen repetía las propuestas sin aprobar. Ahora se quitan de él.
+
+## Cierre (22 de diciembre de 2026)
+
+La CI del commit `0b27bec` pasó en verde en macOS, Linux y Windows el 22 de diciembre de 2026.
+
+- **Sesiones reales en la instancia personal:** dos, con Claude Code 2.1.356. Terminaron con código 0 y no quedaron archivos temporales de sesión. Mario recorrió la propuesta, la aprobación, el rechazo, el reemplazo y la recuperación en la segunda sesión, y todo salió como se esperaba.
+- **Sesión real en la instancia de trabajo:** una, terminada con código 0. La regla de ejemplo que propuso Claude quedó en el ámbito de trabajo y se rechazó; no pasó al personal.
+- **Sin efectos en las instancias:** el `settings.json` de ninguna de las dos cambió, y las tres sesiones tienen su inicio y su cierre en la auditoría.
+- **Sin comprobar en una sesión real:** que las reglas vuelvan tras compactar, comprobado solo con el modelo simulado, y la recuperación en la instancia de trabajo, donde no se aprobó ninguna memoria.
 
 ## Decisiones
 
