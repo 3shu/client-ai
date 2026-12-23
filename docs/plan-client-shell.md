@@ -140,6 +140,8 @@ Cómo cambia el diseño:
 - **Con un proxy** (comprobado en la tarea 5). Si `HTTP_PROXY` está definido, Claude Code envía al proxy las solicitudes de permiso y su token. Los ajustes de la sesión añaden `127.0.0.1` a `NO_PROXY`, y prevalecen también sobre un proxy definido por el repositorio.
 - **Turnos sin mensaje de la persona.** Cuando termina un subagente en segundo plano, Claude sigue por su cuenta. El shell muestra esos turnos y no supone una respuesta por mensaje.
 - **Interrumpir detiene también a los subagentes en marcha,** porque se detiene el proceso. El shell avisa si hay alguno.
+- **Aprobar** (tarea 6). La tecla cuenta solo cuando el teclado lleva 0,7 segundos quieto desde que apareció la solicitud, y solo si se llegó al final de su texto. Lo que se teclea antes sigue en el cuadro. Los caracteres de control e invisibles se muestran como `\x1b` o `\u202e`.
+- **Bubble Tea** (tarea 6). Se usan las últimas versiones que admiten Go 1.25: Bubble Tea 2.0.9, Bubbles 2.2.1 y Lip Gloss 2.0.6. Las posteriores exigen Go 1.26.
 - **Windows** (supuesto 10) se comprueba en una computadora con Windows antes de repartirlo a quien lo use ahí.
 
 ## Tareas en orden
@@ -154,7 +156,7 @@ Cada tarea empieza por sus pruebas y termina con `gofmt -l .`, `go vet ./...` y 
 | 3 | Separar la preparación y el cierre de `runStart` | Las pruebas actuales de `start` pasan sin cambiarlas | Sí |
 | 4 | Conversación `stream-json` | Con el Claude falso: turnos, texto parcial, líneas desconocidas, salida inesperada, interrupción, reanudar sin repetir el contexto y turnos sin mensaje | Sí |
 | 5 | Herramienta de permisos y preguntas | Sí, no, cierre a medias, token incorrecto, respuesta lenta y varias preguntas | Sí |
-| 6 | Pantalla: conversación, cuadro y permisos | Eventos simulados; Enter no aprueba; los caracteres de control no se muestran | |
+| 6 | Pantalla: conversación, cuadro y permisos | Eventos simulados; Enter no aprueba; los caracteres de control no se muestran | Sí |
 | 7 | Panel y tareas | Cada dato con su origen; terminal estrecha; crear, retomar y cerrar una tarea | |
 | 8 | Configuración inicial y registro del repositorio | Sin configuración, con ella y a medias; cancelar no deja nada escrito; nunca toca las instancias | |
 | 9 | `client-ai` sin argumentos abre el shell | Con y sin terminal | |
@@ -162,7 +164,7 @@ Cada tarea empieza por sus pruebas y termina con `gofmt -l .`, `go vet ./...` y 
 | 11 | Traducir los comandos actuales, un paquete por vez | La salida en español no cambia; en inglés no queda texto en español | |
 | 12 | Cierre | CI en verde en los tres y sesiones reales en ambas instancias, incluida la prueba de la semana 8 que falta en la de trabajo | |
 
-Desde la tarea 6 ya se puede probar a mano. Los textos nuevos nacen en los dos idiomas; la tarea 11 solo trata los que ya existen.
+Desde la tarea 6 ya se puede probar a mano. Hasta la tarea 9 se abre con `client-ai shell`, un comando oculto y provisional. Los textos nuevos nacen en los dos idiomas; la tarea 11 solo trata los que ya existen.
 
 ## Decisiones
 

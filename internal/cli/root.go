@@ -109,7 +109,7 @@ func NewRootCmd(d Deps) *cobra.Command {
 	}
 	root.SetOut(d.Out)
 	root.SetErr(d.Err)
-	root.AddCommand(newInitCmd(d), newProjectCmd(d), newConfigCmd(d), newDoctorCmd(d), newStartCmd(d), newMemoryCmd(d), newWorkflowCmd(d), newHookCmd(d))
+	root.AddCommand(newInitCmd(d), newProjectCmd(d), newConfigCmd(d), newDoctorCmd(d), newStartCmd(d), newShellCmd(d), newMemoryCmd(d), newWorkflowCmd(d), newHookCmd(d))
 	return root
 }
 
