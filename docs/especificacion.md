@@ -487,7 +487,7 @@ Donde el sandbox no esté disponible, `doctor` lo informa y `start` no permite e
 
 ### Tecnologías
 
-- **Go** para todo el producto, con **Cobra** en la CLI y **Bubble Tea** en una interfaz interactiva opcional.
+- **Go** para todo el producto, con **Cobra** en la CLI y **Bubble Tea** en el shell propio, que abre `client-ai` sin argumentos (`docs/plan-client-shell.md`).
 - **SQLite** mediante `modernc.org/sqlite`, que evita CGO, con FTS5.
 - **YAML** para configuración, **Markdown** para documentos y **Go templates** para generar archivos.
 - **Docker** como aislamiento opcional, nunca como requisito.

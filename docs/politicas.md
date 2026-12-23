@@ -125,7 +125,7 @@ Se puede definir en las capas 2, 3, 4 y 5.
 | `topology` (`auto` o `solo`) | 2, 4, 5 | Se limita a los agentes permitidos | `auto` |
 | `workflow` (solo `adaptive`) | 2, 4, 5 | Se añaden los pasos obligatorios | `adaptive` |
 | `tools` | 2, 4, 5 | Se quitan las no autorizadas | Vacía |
-| `language` | 2, 5 | Ninguno | `es` |
+| `language` | 2, 5 | Ninguno | `es`; pasa a `en` con el shell (`docs/plan-client-shell.md`) |
 | `output_format` | 2, 5 | Ninguno | `markdown` |
 
 - **Modelo más cercano:** se ordenan `haiku`, `sonnet`, `opus`. Se toma el más alto permitido que no supere al pedido; si no hay, el más bajo permitido por encima.

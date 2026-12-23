@@ -1,0 +1,184 @@
+# Plan del shell propio (client-shell)
+
+Aprobado por Mario el 23 de diciembre de 2026, con todas sus decisiones. Se hace en la rama `client-shell`, entre las semanas 8 y 9.
+
+## Contexto
+
+`client-ai start` abre la interfaz de Claude Code. Mario quiere trabajar dentro de `client-ai`, como en Gentle Shell: configurar una vez, ver el estado del proyecto a la derecha y conversar en un cuadro propio, con Claude Code por debajo. Lo usarán Mario y quizá unas cuatro personas de SDC.
+
+**Qué entra:** conversación, permisos, preguntas de Claude, interrumpir, tareas, panel de estado, configuración inicial guiada e idioma: inglés por defecto y español si se elige.
+
+**Qué no entra:**
+
+- Diffs con color, `@archivo` y pegar imágenes: después de la primera versión.
+- Skills y revisión (semana 9). El panel no las muestra hasta que existan.
+- Cambios en `client-ai start`: se conserva y es la salida si el shell falla.
+
+## Lo que verá el usuario
+
+```
+  CLIENT SHELL                          ┌─ Estado ───────────────┐
+                                        │ ~/src/my-app           │
+  > corrige la prueba de X              │ Rama     main          │
+  ● Leyendo workflow.go                 │ Ámbito   personal      │
+  ● go test ./...  ✓                    │ Modelo   sonnet        │
+                                        │ Tarea    #3 · alto     │
+  ┌ Permiso ─────────────────┐          │ Cambios  2 archivos    │
+  │ docker ps   [s] sí [n] no│          │ Contexto ▰▰▱▱▱ 34 %    │
+  └──────────────────────────┘          │ Memoria  4 reglas      │
+┌───────────────────────────────────┐   │ Agentes  1 de 2        │
+│ escribe, o / para comandos        │   └────────────────────────┘
+└───────────────────────────────────┘
+```
+
+| Acción | Resultado |
+| --- | --- |
+| `client-ai` en un repositorio registrado | Abre el shell |
+| `client-ai` sin configuración | Hace las preguntas iniciales y abre el shell |
+| `client-ai` en un repositorio sin registrar | Pregunta su ámbito, lo registra y abre el shell |
+| `client-ai` sin terminal interactiva | Muestra la ayuda, como hoy |
+| `Esc` | Interrumpe la respuesta; la conversación sigue |
+| `/tarea <texto>`, `/tareas`, `/retomar <n>` | Crea, lista y retoma tareas |
+| `/ayuda`, `/salir` | Ayuda y cierre |
+
+En una terminal estrecha el panel se oculta. Al salir se ofrece verificar la tarea, igual que con `start`.
+
+## Diseño
+
+| Pieza | Dónde | Qué hace |
+| --- | --- | --- |
+| Preparar y cerrar una sesión | `internal/cli/start.go` | Se separa de `runStart` para que `start` y el shell compartan política, instancia, auditoría y tareas |
+| Conversación | `internal/claude` | Lanza `claude -p` con entrada y salida `stream-json` y convierte cada línea en un evento |
+| Permisos y preguntas | `internal/claude` | Servidor MCP mínimo dentro del propio proceso, con la biblioteca estándar |
+| Pantalla | `internal/shell` | Bubble Tea. No decide permisos: solo muestra y devuelve la respuesta |
+
+### Permisos
+
+La política no cambia: `deny` se deniega sin preguntar, y solo llega a la pantalla lo que hoy preguntaría Claude Code.
+
+- La herramienta se pasa con `--permission-prompt-tool`. Escucha solo en `127.0.0.1`, en un puerto libre y con un token aleatorio por sesión, guardado en el archivo privado de la sesión, que el agente no puede leer.
+- `mcp__*` sigue denegado: Claude no ve la herramienta ni puede llamarla. La excepción aprobada se limita a cargar ese servidor.
+- Las respuestas son «sí» o «no», para esa vez. Si el shell se cierra o falla, no se aprueba nada.
+- La respuesta exige una tecla explícita; Enter no aprueba, y lo escrito antes de aparecer la pregunta no cuenta.
+- El comando se muestra entero y sin caracteres de control, para que no pueda disfrazarse.
+
+### Interrumpir
+
+Se detiene el proceso y el siguiente mensaje lo reanuda con `--resume` y la misma conversación. Para `client-ai` sigue siendo una sola sesión en la auditoría.
+
+### Panel
+
+| Dato | Origen |
+| --- | --- |
+| Carpeta, rama y cambios | Git, al terminar cada turno |
+| Ámbito, tarea, memoria y agentes | SQLite y la política efectiva |
+| Modelo y contexto | Eventos de Claude Code |
+| Costo | Estimación de Claude Code; se muestra como tal |
+
+### Configuración inicial
+
+Usa las funciones de `init` y `project add`, y no sobrescribe nada. Pregunta:
+
+1. Idioma, antes que nada: `Use client-ai in Spanish? / ¿Usar client-ai en español?` Sin una elección, inglés. Se pregunta una vez por ámbito, la primera vez que se abre: el personal y el de la empresa pueden usar idiomas distintos. A quien ya tiene configuración se le hace solo esta pregunta.
+2. Instancia personal y, si hay, la de la organización.
+3. Ámbito de este repositorio.
+4. Autonomía de los comandos en repositorios personales: preguntar cada uno, o ejecutarlos sin preguntar dentro del sandbox (recomendado). Solo se ofrece la segunda si hay sandbox.
+5. Herramientas que se usan, para abrir sus cachés y sus hosts. Primera versión: Go y Node.
+
+En un ámbito de empresa la autonomía la decide la política de la organización; no se pregunta.
+
+### Idioma
+
+| Qué | Inglés (por defecto) | Español |
+| --- | --- | --- |
+| Pantalla, preguntas, avisos, errores y ayuda de `client-ai` | Inglés | Español |
+| Conversación de Claude y resumen de sesión | Inglés | Español |
+| Código, comentarios, documentación, commits, ramas y documentos de tareas | Inglés | **Inglés** |
+
+- **Se elige por ámbito** y se guarda en `preferences.language` (`en` o `es`) de su perfil: `profiles/personal.yaml` o `profiles/<organización>.yaml`. Por defecto pasa de `es` a `en`. Cambia a la vez la interfaz y la conversación.
+- **Fuera de un ámbito,** como en `init`, `doctor`, un repositorio sin registrar o un error al leer la configuración, se usa `language` de `config.yaml`. Es la primera respuesta que se da; elegir otro idioma en un ámbito no la cambia.
+- La regla de escribir el repositorio en inglés es igual en todos los ámbitos.
+- Claude recibe la regla del repositorio en `SessionStart` y en cada rol, también los subagentes. Es una instrucción: `client-ai` no analiza el idioma de lo que se escribe. Si la persona pide otra cosa en la sesión, por ejemplo textos en español para sus usuarios, prevalece.
+- Las instrucciones internas para Claude pasan a estar solo en inglés e indican en qué idioma responder. Así no se mantienen dos versiones.
+- Las memorias se guardan en el idioma de la conversación, porque no están en el repositorio. Las propuestas se reconocen con las palabras de ambos idiomas, y las ya aprobadas no cambian.
+- Los textos se escriben juntos en el código, `i18n.T("English", "Español")`: sin catálogos ni dependencias, y no compila si falta uno. Los códigos (`POL-103`), las claves YAML y los comandos no se traducen; `/tarea` y `/task` funcionan en los dos idiomas.
+
+Hoy hay unos 700 textos en español en `internal/`, y todos necesitan su versión en inglés.
+
+### Confianza en el repositorio
+
+Con `-p`, Claude Code no muestra su pregunta de confianza, y un repositorio puede traer hooks. Por eso registrarlo desde el shell pide confirmar que se confía en él, y los avisos `AVI-305` se aceptan antes de abrir.
+
+## Supuestos
+
+Comprobados el 23 de diciembre de 2026 con Claude Code 2.1.357 en macOS, HOME temporal y modelo simulado, en una prueba desechable fuera del repositorio:
+
+| # | Supuesto | Resultado |
+| --- | --- | --- |
+| 1 | Un proceso mantiene una conversación de varios turnos, con el texto en directo | Confirmado |
+| 2 | Los hooks funcionan con `-p` | Confirmado para `SessionStart`, `UserPromptSubmit` y `Stop`; falta con los reales de `client-ai` |
+| 3 | La herramienta aprueba y deniega un comando con `ask` | Confirmado: el denegado no se ejecuta y Claude recibe el motivo |
+| 4 | Funciona con `mcp__*` denegado, y Claude no la ve | Confirmado |
+| 5 | `AskUserQuestion` llega a la herramienta y Claude recibe la respuesta | Confirmado |
+| 6 | Puede vivir dentro del shell, por HTTP local con token | Confirmado; con un token incorrecto Claude Code no arranca |
+| 7 | Una aprobación puede tardar | **Falso por defecto:** falla a los 60 segundos. Se corrige con `timeout` en la entrada del servidor; comprobado con 65 segundos |
+| 8 | Se puede interrumpir y retomar la misma conversación | Confirmado con `SIGINT` y `SIGTERM`, también con un comando en marcha, que no queda huérfano |
+
+Comprobados el mismo día en la tarea 1, con el `client-ai` compilado, sus ajustes y hooks reales, y el mismo método:
+
+| # | Supuesto | Resultado |
+| --- | --- | --- |
+| 9 | Los hooks reales funcionan con `-p` y no repiten contexto ni reinician límites al reanudar | **Falso en parte.** Funcionan: el riesgo, las solicitudes y los subagentes siguen en la misma sesión tras reanudar. Pero `SessionStart` entrega otra vez todo el contexto en cada reanudación |
+| 10 | En Windows, terminar el proceso conserva la conversación | Confirmado solo de forma indirecta: con `SIGKILL` en macOS, el corte más brusco, la conversación se reanuda. Falta en Windows |
+| 11 | `/compact` y los comandos del repositorio funcionan enviados como mensaje | Confirmado. Tras compactar, el contexto de `client-ai` vuelve a entregarse una vez |
+| 12 | Los eventos permiten calcular el contexto usado y distinguir a los subagentes | Confirmado: cada respuesta trae sus tokens, el resultado trae `contextWindow` y los mensajes de un subagente llevan `parent_tool_use_id` |
+
+Cómo cambia el diseño:
+
+- **Reanudar tras interrumpir** (supuesto 9). El shell marca en el estado de la sesión que la conversación ya recibió el contexto, y `SessionStart` no lo repite si su origen es `resume`. No basta con el origen: con `start`, `/resume` puede abrir una conversación antigua, y esa sí debe recibir la política vigente. Tras compactar se entrega siempre.
+- **Turnos sin mensaje de la persona.** Cuando termina un subagente en segundo plano, Claude sigue por su cuenta. El shell muestra esos turnos y no supone una respuesta por mensaje.
+- **Interrumpir detiene también a los subagentes en marcha,** porque se detiene el proceso. El shell avisa si hay alguno.
+- **Windows** (supuesto 10) se comprueba en una computadora con Windows antes de repartirlo a quien lo use ahí.
+
+## Tareas en orden
+
+Cada tarea empieza por sus pruebas y termina con `gofmt -l .`, `go vet ./...` y `go test ./...` en verde.
+
+| # | Tarea | Cómo se comprueba | Hecho |
+| --- | --- | --- | --- |
+| 0 | Marcar el plan como aprobado y actualizar `CLAUDE.md`, `context.md`, la especificación y `politicas.md` | Solo cambian archivos Markdown | Sí |
+| 1 | Comprobar los supuestos 9 a 12 | Cada uno queda confirmado o falso, y se corrige este plan antes de seguir | Sí |
+| 2 | Base del idioma: `i18n`, idioma por ámbito, `language` en `config.yaml` e instrucciones de Claude | Sin elección, inglés; un ámbito en español y otro en inglés no se mezclan; con `es`, conversación en español y regla del repositorio en inglés; memorias de ambos idiomas | |
+| 3 | Separar la preparación y el cierre de `runStart` | Las pruebas actuales de `start` pasan sin cambiarlas | |
+| 4 | Conversación `stream-json` | Con el Claude falso: turnos, texto parcial, líneas desconocidas, salida inesperada, interrupción, reanudar sin repetir el contexto y turnos sin mensaje | |
+| 5 | Herramienta de permisos y preguntas | Sí, no, cierre a medias, token incorrecto, respuesta lenta y varias preguntas | |
+| 6 | Pantalla: conversación, cuadro y permisos | Eventos simulados; Enter no aprueba; los caracteres de control no se muestran | |
+| 7 | Panel y tareas | Cada dato con su origen; terminal estrecha; crear, retomar y cerrar una tarea | |
+| 8 | Configuración inicial y registro del repositorio | Sin configuración, con ella y a medias; cancelar no deja nada escrito; nunca toca las instancias | |
+| 9 | `client-ai` sin argumentos abre el shell | Con y sin terminal | |
+| 10 | Recorrido completo con el modelo simulado | Dos ámbitos; instancias intactas; ningún dato pasa de uno a otro | |
+| 11 | Traducir los comandos actuales, un paquete por vez | La salida en español no cambia; en inglés no queda texto en español | |
+| 12 | Cierre | CI en verde en los tres y sesiones reales en ambas instancias, incluida la prueba de la semana 8 que falta en la de trabajo | |
+
+Desde la tarea 6 ya se puede probar a mano. Los textos nuevos nacen en los dos idiomas; la tarea 11 solo trata los que ya existen.
+
+## Decisiones
+
+Tomadas por Mario el 23 de diciembre de 2026:
+
+1. **Opción A, la vía documentada,** con la excepción de MCP para la herramienta de permisos. Se descartaron el protocolo interno del SDK, sin formato documentado para Go; incrustar la interfaz de Claude Code, que es lo que se quiere evitar; y el SDK de TypeScript o Python, que añade otro lenguaje.
+2. **El alcance de la primera versión,** conservar `start` y usar Bubble Tea.
+3. **Inglés por defecto** y español si se elige al empezar, **por ámbito**: el personal puede tener un idioma distinto al de SDC. Lo que se escribe en el repositorio va siempre en inglés.
+
+Aprobadas con este plan, el mismo día:
+
+4. **Lip Gloss y Bubbles** como dependencias: son del mismo proyecto que Bubble Tea y dan los estilos, el cuadro de texto y el desplazamiento.
+5. **`client-ai` sin argumentos abre el shell** en lugar de mostrar la ayuda.
+6. **Registrar un repositorio desde el shell** equivale a confiar en él, y se pregunta así.
+7. **Este repositorio sigue la misma regla:** el README y los documentos nuevos van en inglés. Los planes ya escritos, incluido este, y los demás documentos en español no se traducen por ahora.
+
+## Riesgos y límites
+
+- **Cuentas.** Anthropic no permite, sin aprobación previa, que productos de terceros ofrezcan el inicio de sesión de claude.ai. `client-ai` usa el Claude Code ya instalado y con sesión de cada persona, pero hay que confirmar si aplica antes de repartirlo en SDC.
+- **Actualizaciones.** El formato de los eventos puede crecer: lo desconocido se ignora. Si cambia lo esencial, queda `client-ai start`.
+- **Interfaz.** Los menús de Claude Code (`/model`, `/permissions`, `/rewind`) no están disponibles dentro del shell.
