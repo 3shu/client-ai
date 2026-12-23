@@ -118,6 +118,7 @@ Puntos técnicos:
 - Una tarea se cierra solo con evidencia vigente, que obtiene la persona con `workflow verify`, no el agente.
 - Claude elige el flujo de cada tarea; `client-ai` no clasifica su tipo ni registra cada paso. De los comandos `workflow` de la especificación queda `verify`, y se añaden `list` y `drop`.
 - La política del repositorio se cumple antes que nada: con `permissions.execute: deny` y `test_command` definido, una tarea no se verifica ni se cierra con evidencia escrita; solo se puede descartar (22 de diciembre de 2026).
+- La CI ejecuta las pruebas de macOS en `macos-15-intel`, porque GitHub no asignaba runners arm64 por falta de capacidad. En macOS arm64 la CI solo compila (23 de diciembre de 2026).
 
 ## Propuestas sin confirmar
 
