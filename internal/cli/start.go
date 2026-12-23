@@ -76,6 +76,7 @@ type startOptions struct {
 	model  string
 	task   string // a new task
 	resume int64  // or the number of one
+	shell  bool   // client-ai shows the conversation, not Claude Code
 }
 
 const maxTask = 8000 // bytes; Windows limits the whole command line to 32 KiB
@@ -110,6 +111,10 @@ type hookState struct {
 	Guide       string              `json:"guide"`   // of the flows, and what the session knows of its task
 	Task        int64               `json:"task"`    // 0 if it has none
 	Opening     string              `json:"opening"` // what precedes the text of a resumed task in the first message
+	// Shell says that only client-ai can resume a conversation, always one
+	// of this session, which has the context already. With start, /resume can
+	// open an old one, which must receive the current policy.
+	Shell bool `json:"shell"`
 }
 
 func sessionsDir(paths core.Paths) string { return filepath.Join(paths.CacheDir(), "sessions") }
@@ -121,21 +126,88 @@ func hookStateFile(paths core.Paths, id string) (string, error) {
 	return filepath.Join(sessionsDir(paths), id+"-state.json"), nil
 }
 
+// preparedSession is a session ready to open: start and the shell launch Claude
+// Code each in its own way, and share the rest.
+type preparedSession struct {
+	st      *state
+	store   *storage.Store
+	cleanup func() // closes asker and deletes the private files
+
+	id           string
+	project      project.Project
+	eff          *policy.Effective
+	inst         core.ClaudeInstance
+	class        orchestrator.Classification
+	task         storage.Task // ID 0 if it has none
+	resumed      bool         // the task existed before
+	root         string
+	branch       string
+	model        string
+	first        string // message that opens the conversation, or ""
+	settingsFile string
+	state        hookState
+
+	// Only of the shell.
+	asker   *claude.Asker
+	mcpFile string
+
+	// Only to be shown.
+	sandbox        platform.SandboxInfo
+	documents      []string
+	extra, missing []string
+	warnings       core.Diagnostics
+}
+
+// close stops the permission requests, deletes the private files and releases
+// the database.
+func (s *preparedSession) close() {
+	s.cleanup()
+	s.store.Close()
+}
+
 func runStart(ctx context.Context, d Deps, out, errOut io.Writer, o startOptions) error {
 	if d.In != nil {
 		d.In = bufio.NewReader(d.In) // one for all the answers: it reads ahead
 	}
+	s, err := prepareSession(ctx, d, out, errOut, o)
+	if err != nil {
+		return err
+	}
+	defer s.close()
+	s.print(ctx, out, errOut)
+
+	cmd := exec.CommandContext(ctx, s.inst.Executable, claude.Args(s.settingsFile, s.model, claude.Agents(s.eff), s.first)...)
+	cmd.Dir, cmd.Env = s.root, claude.InstanceEnv(os.Environ(), s.inst)
+	code, runErr := platform.RunInteractive(cmd)
+	if runErr != nil {
+		code = -1
+	}
+	s.finish(ctx, d, out, errOut, code, runErr)
+	if runErr != nil {
+		return fmt.Errorf("no se pudo ejecutar Claude Code (%s): %w", s.inst.Executable, runErr)
+	}
+	if code != 0 {
+		return exitError{code: code}
+	}
+	return nil
+}
+
+// prepareSession does everything that comes before Claude Code: the policy, the
+// instance, the task, the private files and the audit record. It asks what it
+// needs through d.In. The caller must close the session; after an error there is
+// nothing to close.
+func prepareSession(ctx context.Context, d Deps, out, errOut io.Writer, o startOptions) (_ *preparedSession, err error) {
 	var class orchestrator.Classification
 	if o.task != "" {
 		class = orchestrator.Classify(o.task)
 	}
 	layer, err := modelLayer(o.model, class.Profile)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	st, err := loadState(d)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	stop := func(diags core.Diagnostics) error {
 		fmt.Fprint(errOut, diags.Format(st.home))
@@ -145,11 +217,11 @@ func runStart(ctx context.Context, d Deps, out, errOut io.Writer, o startOptions
 
 	cfg, diags := core.LoadConfig(st.paths.ConfigFile())
 	if cfg == nil || diags.HasErrors() {
-		return stop(diags)
+		return nil, stop(diags)
 	}
 	dir, err := os.Getwd()
 	if err != nil {
-		return fmt.Errorf("no se pudo leer la carpeta actual: %w", err)
+		return nil, fmt.Errorf("no se pudo leer la carpeta actual: %w", err)
 	}
 	mismatch := "" // the ID-201 the user accepted
 	p, diags, err := identify(ctx, d, st, "", dir, func(x core.Diagnostic) bool {
@@ -160,77 +232,84 @@ func runStart(ctx context.Context, d Deps, out, errOut io.Writer, o startOptions
 		return true
 	})
 	if err != nil {
-		return err
+		return nil, err
 	}
 	if diags.HasErrors() {
-		return stop(diags)
+		return nil, stop(diags)
 	}
 	var store *storage.Store
+	cleanup := func() {}
+	defer func() {
+		if err != nil {
+			cleanup()
+			if store != nil {
+				store.Close()
+			}
+		}
+	}()
 	var current storage.Task // the one of the session, if it has one
 	noTerminal := errors.New("start necesita una terminal interactiva")
 	if o.resume != 0 {
 		if !d.Interactive {
-			return noTerminal
+			return nil, noTerminal
 		}
 		if store, err = openMigrated(ctx, st.paths); err != nil {
-			return err
+			return nil, err
 		}
-		defer store.Close()
 		if current, err = openTaskOf(ctx, store, p, o.resume); err != nil {
-			return err
+			return nil, err
 		}
 		class.Profile = current.Profile
 		if layer, err = modelLayer(o.model, class.Profile); err != nil {
-			return err
+			return nil, err
 		}
 	}
 	eff, warnings, err := resolvePolicy(d, st, p, layer)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	if eff == nil {
-		return stop(warnings)
+		return nil, stop(warnings)
 	}
 	if !d.Interactive {
-		return noTerminal
+		return nil, noTerminal
 	}
 	root, err := d.git().TopLevel(ctx, dir)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	// A linked worktree also reads the settings of its main repository.
 	repo, diags := claude.ReadRepo([]string{root, p.Path}, eff)
 	if diags.HasErrors() {
-		return stop(diags)
+		return nil, stop(diags)
 	}
 	warnings = append(warnings, diags...)
 
 	extra, missing, diags := extraDirs(st, cfg, eff, root)
 	if diags.HasErrors() {
-		return stop(diags)
+		return nil, stop(diags)
 	}
 
 	inst, others, err := pickInstance(ctx, d, st, cfg, p.Scope())
 	if err != nil {
-		return err
+		return nil, err
 	}
 	program, err := os.Executable()
 	if err != nil {
-		return fmt.Errorf("no se pudo localizar client-ai para los hooks: %w", err)
+		return nil, fmt.Errorf("no se pudo localizar client-ai para los hooks: %w", err)
 	}
 
 	// Last, so that nobody answers for a session that will not open.
 	documents, documentLines := false, []string(nil)
 	if o.task != "" || current.Document != "" {
 		if documents, documentLines, err = prepareDocuments(ctx, d.In, out, &p, eff, root); err != nil {
-			return fmt.Errorf("%w\n  La sesión no se inició", err)
+			return nil, fmt.Errorf("%w\n  La sesión no se inició", err)
 		}
 	}
 	if store == nil {
 		if store, err = openMigrated(ctx, st.paths); err != nil {
-			return err
+			return nil, err
 		}
-		defer store.Close()
 	}
 
 	sandbox := d.sandbox()
@@ -246,7 +325,7 @@ func runStart(ctx context.Context, d Deps, out, errOut io.Writer, o startOptions
 				return err == nil || taken(path)
 			})
 		}); err != nil {
-			return err
+			return nil, err
 		}
 	}
 	steps, _ := eff.Get("policy.workflow.required_steps")
@@ -267,73 +346,85 @@ func runStart(ctx context.Context, d Deps, out, errOut io.Writer, o startOptions
 	state := hookState{Project: p.ID, Scope: p.Scope(), Root: root, Head: session.Head(ctx, root),
 		Limits: claude.LimitsOf(eff, repo), Context: policyContext(p, eff), Language: language.Value.(string),
 		InstanceDir: instanceDir(st, inst), Subagents: claude.OrchestratorLimits(eff),
-		Guide: guide, Task: current.ID, Opening: opening}
+		Guide: guide, Task: current.ID, Opening: opening, Shell: o.shell}
 
-	settingsFile, cleanup, err := writeSession(st.paths, id, settings, state)
-	if err != nil {
-		return err
+	var asker *claude.Asker
+	var mcp any
+	if o.shell {
+		if asker, err = claude.NewAsker(); err != nil {
+			return nil, err
+		}
+		cleanup = asker.Close
+		mcp = asker.Config()
+		settings.AvoidProxy(os.Getenv)
 	}
-	defer cleanup()
+	settingsFile, mcpFile, remove, err := writeSession(st.paths, id, settings, state, mcp)
+	if err != nil {
+		return nil, err
+	}
+	cleanup = func() {
+		if asker != nil {
+			asker.Close()
+		}
+		remove()
+	}
 
 	// Without its audit record a session does not start.
 	if err := store.BeginSession(ctx, storage.Session{ID: id, Project: p.ID, Scope: p.Scope(), Instance: inst.Name, Model: chosen,
 		PolicyHash: eff.Hash, Profile: class.Profile, StartedAt: started, Task: current.ID}, auditStart(eff, inst, chosen, sandbox, extra, warnings, mismatch)...); err != nil {
-		return err
+		return nil, err
 	}
+	return &preparedSession{st: st, store: store, cleanup: cleanup, id: id, project: p, eff: eff, inst: inst, class: class,
+		task: current, resumed: o.resume != 0, root: root, branch: branch, model: chosen, first: first, settingsFile: settingsFile,
+		state: state, asker: asker, mcpFile: mcpFile, sandbox: sandbox, documents: documentLines, extra: extra, missing: missing, warnings: warnings}, nil
+}
 
+// print shows what the session opens with.
+func (s *preparedSession) print(ctx context.Context, out, errOut io.Writer) {
 	taskLine := ""
-	if current.ID != 0 {
-		taskLine = fmt.Sprintf("#%d; riesgo %s; %s", current.ID, class.Label(), state.Subagents.BudgetText(class.Profile))
+	if s.task.ID != 0 {
+		taskLine = fmt.Sprintf("#%d; riesgo %s; %s", s.task.ID, s.class.Label(), s.state.Subagents.BudgetText(s.class.Profile))
 	}
-	printStart(out, st, p, eff, inst, chosen, sandbox, taskLine, state)
-	for _, l := range documentLines {
+	printStart(out, s.st, s.project, s.eff, s.inst, s.model, s.sandbox, taskLine, s.state)
+	for _, l := range s.documents {
 		fmt.Fprintf(out, "Documentos %s\n", l)
 	}
-	if o.resume != 0 && branch != current.Branch {
-		fmt.Fprintf(out, "Rama       ahora es %s y la última sesión de la tarea usó %s; client-ai no cambia de rama\n", orDetached(branch), orDetached(current.Branch))
+	if s.resumed && s.branch != s.task.Branch {
+		fmt.Fprintf(out, "Rama       ahora es %s y la última sesión de la tarea usó %s; client-ai no cambia de rama\n", orDetached(s.branch), orDetached(s.task.Branch))
 	}
-	if current.ID == 0 {
-		printOpenTasks(ctx, out, errOut, store, p)
+	if s.task.ID == 0 {
+		printOpenTasks(ctx, out, errOut, s.store, s.project)
 	}
-	printMemory(ctx, out, errOut, store, p)
-	for _, dir := range extra {
-		fmt.Fprintf(out, "Carpeta    %s (abierta a los comandos)\n", st.display(dir))
+	printMemory(ctx, out, errOut, s.store, s.project)
+	for _, dir := range s.extra {
+		fmt.Fprintf(out, "Carpeta    %s (abierta a los comandos)\n", s.st.display(dir))
 	}
-	for _, dir := range missing {
+	for _, dir := range s.missing {
 		fmt.Fprintf(out, "Carpeta    %s no existe y no se abre\n", dir)
 	}
-	if len(warnings) > 0 {
-		fmt.Fprintf(out, "\n%s\n", warnings.Format(st.home))
+	if len(s.warnings) > 0 {
+		fmt.Fprintf(out, "\n%s\n", s.warnings.Format(s.st.home))
 	}
+}
 
-	cmd := exec.CommandContext(ctx, inst.Executable, claude.Args(settingsFile, chosen, claude.Agents(eff), first)...)
-	cmd.Dir, cmd.Env = root, claude.InstanceEnv(os.Environ(), inst)
-	code, runErr := platform.RunInteractive(cmd)
-	if runErr != nil {
-		code = -1
-	}
-	if err := store.EndSession(ctx, id, d.now(), code); err != nil {
+// finish records how Claude Code ended and offers to verify the task. runErr is
+// set if it could not run. Nothing here changes the result of the session.
+func (s *preparedSession) finish(ctx context.Context, d Deps, out, errOut io.Writer, code int, runErr error) {
+	if err := s.store.EndSession(ctx, s.id, d.now(), code); err != nil {
 		fmt.Fprintf(errOut, "AVISO  %v\n", err)
 	}
-	if summary, err := store.Agents(ctx, id); err != nil {
+	if summary, err := s.store.Agents(ctx, s.id); err != nil {
 		fmt.Fprintf(errOut, "AVISO  %v\n", err)
 	} else if runErr == nil {
 		fmt.Fprintln(out, agentsLine(summary))
-		printMemory(ctx, out, errOut, store, p)
+		printMemory(ctx, out, errOut, s.store, s.project)
 	}
-	if current.ID != 0 {
-		if err := store.LeaveTask(ctx, p.Scope(), p.ID, current.ID, session.Branch(ctx, root), d.now()); err != nil {
+	if s.task.ID != 0 {
+		if err := s.store.LeaveTask(ctx, s.project.Scope(), s.project.ID, s.task.ID, session.Branch(ctx, s.root), d.now()); err != nil {
 			fmt.Fprintf(errOut, "AVISO  %v\n", err)
 		}
-		endTask(ctx, d, out, errOut, store, p, eff, root, current.ID, runErr == nil && code == 0)
+		endTask(ctx, d, out, errOut, s.store, s.project, s.eff, s.root, s.task.ID, runErr == nil && code == 0)
 	}
-	if runErr != nil {
-		return fmt.Errorf("no se pudo ejecutar Claude Code (%s): %w", inst.Executable, runErr)
-	}
-	if code != 0 {
-		return exitError{code: code}
-	}
-	return nil
 }
 
 // modelLayer is the task layer: --model, or else the model for the profile of
@@ -455,23 +546,30 @@ func within(p, dir string) bool {
 	return p == dir || strings.HasPrefix(p, strings.TrimSuffix(dir, string(filepath.Separator))+string(filepath.Separator))
 }
 
-// writeSession writes the two private files of a session. cleanup deletes
+// writeSession writes the private files of a session: the settings, the state
+// of its hooks and, if mcp is not nil, the MCP configuration. cleanup deletes
 // them.
-func writeSession(paths core.Paths, id string, settings claude.Settings, state hookState) (string, func(), error) {
+func writeSession(paths core.Paths, id string, settings claude.Settings, state hookState, mcp any) (settingsFile, mcpFile string, cleanup func(), err error) {
 	dir := sessionsDir(paths)
 	if err := platform.MkdirPrivate(dir); err != nil && !errors.Is(err, fs.ErrExist) {
-		return "", nil, fmt.Errorf("no se pudo crear %s: %w", dir, err)
+		return "", "", nil, fmt.Errorf("no se pudo crear %s: %w", dir, err)
 	}
 	stateFile, err := hookStateFile(paths, id)
 	if err != nil {
-		return "", nil, err
+		return "", "", nil, err
 	}
-	settingsFile := filepath.Join(dir, id+".json")
-	cleanup := func() {
-		os.Remove(settingsFile)
-		os.Remove(stateFile)
+	settingsFile = filepath.Join(dir, id+".json")
+	files := map[string]any{settingsFile: settings, stateFile: state}
+	if mcp != nil {
+		mcpFile = filepath.Join(dir, id+"-mcp.json")
+		files[mcpFile] = mcp
 	}
-	for file, v := range map[string]any{settingsFile: settings, stateFile: state} {
+	cleanup = func() {
+		for file := range files {
+			os.Remove(file)
+		}
+	}
+	for file, v := range files {
 		data, err := json.MarshalIndent(v, "", "  ")
 		created := false
 		if err == nil {
@@ -482,10 +580,10 @@ func writeSession(paths core.Paths, id string, settings claude.Settings, state h
 		}
 		if err != nil {
 			cleanup()
-			return "", nil, err
+			return "", "", nil, err
 		}
 	}
-	return settingsFile, cleanup, nil
+	return settingsFile, mcpFile, cleanup, nil
 }
 
 func auditStart(eff *policy.Effective, inst core.ClaudeInstance, model string, sandbox platform.SandboxInfo, extra []string, warnings core.Diagnostics, mismatch string) []storage.Event {

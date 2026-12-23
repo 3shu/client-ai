@@ -216,7 +216,7 @@ func Translate(s Session) Settings {
 			grant(deny, "Read("+d+"/**)", "Edit("+d+"/**)")
 		}
 	}
-	grant(deny, "mcp__*")     // no server is loaded in week 4
+	grant(deny, "mcp__*")     // the only server is the one of the shell, which is not for Claude
 	grant(deny, "ListAgents") // the other sessions may be of another scope
 	// Only a person approves a memory or verifies a task. A script can hide the
 	// command: these rules come with the sandbox and with the terminal the

@@ -213,6 +213,19 @@ func TestStartDoesNotOpen(t *testing.T) {
 	}
 }
 
+// A session that cannot be recorded does not open and leaves no private files.
+func TestStartWithoutAuditRecord(t *testing.T) {
+	_, paths := startHome(t)
+	execSQL(t, paths, "CREATE TRIGGER broken BEFORE INSERT ON sessions BEGIN SELECT RAISE(ABORT, 'broken'); END")
+	got, inv := startIn(t, terminal(""), repoDir(t, paths, "api"))
+	if got.code == 0 || !strings.Contains(got.err, "broken") || len(sessionsOf(inv)) != 0 {
+		t.Fatalf("code %d, stderr %q, sessions %v", got.code, got.err, sessionsOf(inv))
+	}
+	if left, err := os.ReadDir(sessionsDir(paths)); err != nil || len(left) != 0 {
+		t.Errorf("left %v, %v", left, err)
+	}
+}
+
 func setRemote(t *testing.T, repo, url string) {
 	t.Helper()
 	if out, err := exec.Command("git", "-C", repo, "remote", "set-url", "origin", url).CombinedOutput(); err != nil {
@@ -304,6 +317,7 @@ func TestHookFailures(t *testing.T) {
 	_, paths := startHome(t)
 	writeFile(t, filepath.Join(sessionsDir(paths), "s1-state.json"),
 		`{"project":"api","scope":"acme","root":"/x","limits":{"hosts":["example.com"],"models":["haiku"]},"context":"`+strings.Repeat("c", 20000)+`"}`)
+	writeFile(t, filepath.Join(sessionsDir(paths), "shell-state.json"), `{"project":"api","scope":"acme","root":"/x","context":"c","shell":true}`)
 	tests := []struct {
 		event, session, input string
 		code                  int
@@ -317,6 +331,11 @@ func TestHookFailures(t *testing.T) {
 		{"pre-model-switch", "s1", `{"to_model":"claude-opus-5-6"}`, 0, `"permissionDecision":"deny"`},
 		{"pre-model-switch", "s1", `x`, 2, ""},
 		{"session-start", "s1", `x`, 0, "additionalContext"},
+		{"session-start", "s1", `{"source":"resume"}`, 0, "additionalContext"},
+		{"session-start", "shell", `{"source":"resume"}`, 0, ""},
+		{"session-start", "shell", `{"source":"compact"}`, 0, "additionalContext"},
+		{"session-start", "shell", `{"source":"clear"}`, 0, "additionalContext"},
+		{"session-start", "shell", `x`, 0, "additionalContext"},
 		{"session-start", "gone", `{}`, 1, ""},
 		{"stop", "s1", `x`, 1, ""},
 		{"stop", "s1", `{}`, 1, ""},

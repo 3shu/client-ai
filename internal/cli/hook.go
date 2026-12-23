@@ -80,6 +80,13 @@ func runHook(d Deps, event, id string, out, errOut io.Writer) error {
 	ctx := context.Background()
 	switch event {
 	case "session-start":
+		var in struct {
+			Source string `json:"source"`
+		}
+		// In doubt, the context is delivered.
+		if json.Unmarshal(input, &in) == nil && in.Source == "resume" && state.Shell {
+			return nil
+		}
 		return hookSessionStart(ctx, paths, state, out, errOut)
 	case "pre-tool-use":
 		reason, err := hookPreToolUse(ctx, d, paths, state, id, input)

@@ -136,6 +136,8 @@ Comprobados el mismo día en la tarea 1, con el `client-ai` compilado, sus ajust
 Cómo cambia el diseño:
 
 - **Reanudar tras interrumpir** (supuesto 9). El shell marca en el estado de la sesión que la conversación ya recibió el contexto, y `SessionStart` no lo repite si su origen es `resume`. No basta con el origen: con `start`, `/resume` puede abrir una conversación antigua, y esa sí debe recibir la política vigente. Tras compactar se entrega siempre.
+- **Cuándo se puede reanudar** (comprobado en la tarea 4). La conversación existe, y ya guarda el contexto, desde el evento `init`. Si se interrumpe antes, el mensaje siguiente la empieza de nuevo con el mismo identificador, y el mensaje interrumpido se pierde.
+- **Con un proxy** (comprobado en la tarea 5). Si `HTTP_PROXY` está definido, Claude Code envía al proxy las solicitudes de permiso y su token. Los ajustes de la sesión añaden `127.0.0.1` a `NO_PROXY`, y prevalecen también sobre un proxy definido por el repositorio.
 - **Turnos sin mensaje de la persona.** Cuando termina un subagente en segundo plano, Claude sigue por su cuenta. El shell muestra esos turnos y no supone una respuesta por mensaje.
 - **Interrumpir detiene también a los subagentes en marcha,** porque se detiene el proceso. El shell avisa si hay alguno.
 - **Windows** (supuesto 10) se comprueba en una computadora con Windows antes de repartirlo a quien lo use ahí.
@@ -149,9 +151,9 @@ Cada tarea empieza por sus pruebas y termina con `gofmt -l .`, `go vet ./...` y 
 | 0 | Marcar el plan como aprobado y actualizar `CLAUDE.md`, `context.md`, la especificación y `politicas.md` | Solo cambian archivos Markdown | Sí |
 | 1 | Comprobar los supuestos 9 a 12 | Cada uno queda confirmado o falso, y se corrige este plan antes de seguir | Sí |
 | 2 | Base del idioma: `i18n`, idioma por ámbito, `language` en `config.yaml` e instrucciones de Claude | Sin elección, inglés; un ámbito en español y otro en inglés no se mezclan; con `es`, conversación en español y regla del repositorio en inglés; memorias de ambos idiomas | Sí |
-| 3 | Separar la preparación y el cierre de `runStart` | Las pruebas actuales de `start` pasan sin cambiarlas | |
-| 4 | Conversación `stream-json` | Con el Claude falso: turnos, texto parcial, líneas desconocidas, salida inesperada, interrupción, reanudar sin repetir el contexto y turnos sin mensaje | |
-| 5 | Herramienta de permisos y preguntas | Sí, no, cierre a medias, token incorrecto, respuesta lenta y varias preguntas | |
+| 3 | Separar la preparación y el cierre de `runStart` | Las pruebas actuales de `start` pasan sin cambiarlas | Sí |
+| 4 | Conversación `stream-json` | Con el Claude falso: turnos, texto parcial, líneas desconocidas, salida inesperada, interrupción, reanudar sin repetir el contexto y turnos sin mensaje | Sí |
+| 5 | Herramienta de permisos y preguntas | Sí, no, cierre a medias, token incorrecto, respuesta lenta y varias preguntas | Sí |
 | 6 | Pantalla: conversación, cuadro y permisos | Eventos simulados; Enter no aprueba; los caracteres de control no se muestran | |
 | 7 | Panel y tareas | Cada dato con su origen; terminal estrecha; crear, retomar y cerrar una tarea | |
 | 8 | Configuración inicial y registro del repositorio | Sin configuración, con ella y a medias; cancelar no deja nada escrito; nunca toca las instancias | |
