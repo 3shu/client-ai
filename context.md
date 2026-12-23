@@ -1,6 +1,6 @@
 # Contexto de client-ai
 
-Actualizado el 22 de diciembre de 2026 (semana 8 en curso).
+Actualizado el 23 de diciembre de 2026 (semana 8 cerrada).
 
 ## Qué se construye
 
@@ -10,7 +10,7 @@ Un desarrollador ejecuta `client-ai start` dentro de un repositorio. La herramie
 
 - **Carpeta del proyecto:** `/Users/3shumac/Documents/apps/go/client-ai`
 - **Desarrollo:** macOS. El producto también debe funcionar en Linux y Windows.
-- **Estado:** semana 1 cerrada el 21 de diciembre de 2026 (`docs/plan-semana-1.md`). Semana 2 cerrada el mismo día (`docs/plan-semana-2.md`), con la CI en verde en macOS, Linux y Windows. Semana 3 cerrada el mismo día (`docs/plan-semana-3.md`), también con la CI en verde. Semana 4 cerrada el 22 de diciembre de 2026 (`docs/plan-semana-4.md`), con la CI en verde y sesiones reales en ambas instancias; con ella se cierra el Foundation MVP. Semanas 5 y 6 cerradas el mismo día (`docs/plan-semanas-5-y-6.md`), con la CI en verde y sesiones reales en ambas instancias; los escalamientos, los bloqueos y que el perfil no baje no se probaron en una sesión real. Semana 7 cerrada el mismo día (`docs/plan-semana-7.md`), con la CI en verde y sesiones reales en ambas instancias. Semana 8 (workflow) en curso, con el plan aprobado (`docs/plan-semana-8.md`); tareas 0 a 9 hechas y falta el cierre (tarea 10): CI y sesiones reales.
+- **Estado:** semana 1 cerrada el 21 de diciembre de 2026 (`docs/plan-semana-1.md`). Semana 2 cerrada el mismo día (`docs/plan-semana-2.md`), con la CI en verde en macOS, Linux y Windows. Semana 3 cerrada el mismo día (`docs/plan-semana-3.md`), también con la CI en verde. Semana 4 cerrada el 22 de diciembre de 2026 (`docs/plan-semana-4.md`), con la CI en verde y sesiones reales en ambas instancias; con ella se cierra el Foundation MVP. Semanas 5 y 6 cerradas el mismo día (`docs/plan-semanas-5-y-6.md`), con la CI en verde y sesiones reales en ambas instancias; los escalamientos, los bloqueos y que el perfil no baje no se probaron en una sesión real. Semana 7 cerrada el mismo día (`docs/plan-semana-7.md`), con la CI en verde y sesiones reales en ambas instancias. Semana 8 cerrada el 23 de diciembre de 2026 (`docs/plan-semana-8.md`), con la CI en verde y sesiones reales solo en la instancia personal; falta probarla en la de trabajo. Sigue el shell propio, en la rama `client-shell`, todavía sin plan.
 
 ## Las dos instancias de Claude Code
 
@@ -119,6 +119,11 @@ Puntos técnicos:
 - Claude elige el flujo de cada tarea; `client-ai` no clasifica su tipo ni registra cada paso. De los comandos `workflow` de la especificación queda `verify`, y se añaden `list` y `drop`.
 - La política del repositorio se cumple antes que nada: con `permissions.execute: deny` y `test_command` definido, una tarea no se verifica ni se cierra con evidencia escrita; solo se puede descartar (22 de diciembre de 2026).
 - La CI ejecuta las pruebas de macOS en `macos-15-intel`, porque GitHub no asignaba runners arm64 por falta de capacidad. En macOS arm64 la CI solo compila (23 de diciembre de 2026).
+- `client-ai` tendrá una interfaz propia (*client-shell*): conversación, cuadro de texto y panel de estado a la derecha, con Claude Code por debajo y sin mostrar su interfaz. Se hace en la rama `client-shell`, después de cerrar la semana 8 y con un plan aprobado (23 de diciembre de 2026).
+- La primera versión del shell incluye conversación, permisos, preguntas de Claude, interrumpir, retomar tareas y el panel. Quedan para después los diffs con color, `@archivo` y pegar imágenes.
+- `client-ai start` se conserva como está.
+- Bubble Tea se aprueba como dependencia para el shell.
+- Lo usarán Mario y quizá unas cuatro personas del equipo de SDC.
 
 ## Propuestas sin confirmar
 
@@ -158,7 +163,7 @@ El Foundation MVP incluye `init`, `project add`, `doctor` y `start`.
 - `docs/plan-semana-4.md`: plan de la semana 4, cerrada.
 - `docs/plan-semanas-5-y-6.md`: plan de las semanas 5 y 6, cerradas.
 - `docs/plan-semana-7.md`: plan de la semana 7, cerrada.
-- `docs/plan-semana-8.md`: plan de la semana 8, en curso.
+- `docs/plan-semana-8.md`: plan de la semana 8, cerrada.
 - `docs/politicas.md`: copia de las [políticas y configuración por capas](https://claude.ai/artifact/Sw4tdgKQWd3xDav5rbxrFX).
 - El [diseño del orquestador](https://claude.ai/artifact/EjL5SVZMr9FGdnRCRmmFcb) sigue en redacción y todavía no tiene copia aquí.
 
