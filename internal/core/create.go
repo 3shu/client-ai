@@ -145,10 +145,10 @@ func RenderConfig(c NewConfig) ([]byte, error) {
 // but adds nothing until the user writes preferences or policy in it.
 func RenderProfile(scope string) []byte {
 	return []byte(fmt.Sprintf(`schema_version: %d
-# Perfil %s: preferencias y límites propios de este ámbito.
-# Ejemplo:
+# Profile %s: preferences and limits of this scope.
+# Example:
 # preferences:
-#   language: es
+#   language: es  # en by default
 `, SchemaVersion, scope))
 }
 

@@ -6,6 +6,8 @@ package policy
 import (
 	"sort"
 	"strings"
+
+	"github.com/3shu/client-ai/internal/i18n"
 )
 
 // Layer is one of the five configuration layers.
@@ -134,7 +136,7 @@ var schema = func() []Key {
 		prefKey("topology", KindEnum, []string{"auto", "solo"}, prefLayers, "auto"),
 		prefKey("workflow", KindEnum, []string{"adaptive"}, prefLayers, "adaptive"),
 		prefKey("tools", KindTextList, nil, prefLayers, []string{}),
-		prefKey("language", KindText, nil, profileTask, "es"),
+		prefKey("language", KindEnum, i18n.Languages, profileTask, i18n.English),
 		prefKey("output_format", KindText, nil, profileTask, "markdown"),
 	}
 	for role, model := range roleModels {

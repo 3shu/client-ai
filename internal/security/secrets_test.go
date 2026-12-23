@@ -168,7 +168,7 @@ func TestFixedRules(t *testing.T) {
 		t.Fatalf("got %d fixed rules, want 9", len(FixedRules))
 	}
 	for i, r := range FixedRules {
-		if r.ID != i+1 || r.Text == "" {
+		if r.ID != i+1 || r.En == "" || r.Es == "" {
 			t.Errorf("rule %d = %+v", i, r)
 		}
 	}

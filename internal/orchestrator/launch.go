@@ -38,41 +38,42 @@ type Counts struct {
 	Implementing bool // an Implementer is still working, from any request
 }
 
-const reasonLabel = "Motivo de escalamiento:"
+const reasonLabel = "Reason for escalation:"
 
-var reasonLine = regexp.MustCompile(`(?im)^[ \t]*` + reasonLabel + `[ \t]*(\S.*)$`)
+// Claude may translate the label in a conversation in Spanish.
+var reasonLine = regexp.MustCompile(`(?im)^[ \t]*(?:` + reasonLabel + `|Motivo de escalamiento:)[ \t]*(\S.*)$`)
 
 // stopAndAsk avoids AskUserQuestion on purpose: its answer does not go
 // through UserPromptSubmit, so it would not start a new request.
-const stopAndAsk = " No lo intentes de otra forma: continúa sin subagentes o termina tu turno y pide una decisión a la persona en un mensaje normal, sin AskUserQuestion. Su respuesta escrita reinicia el límite, salvo que la sesión haya programado tareas."
+const stopAndAsk = " Do not try another way: go on without subagents, or end your turn and ask the person for a decision in a normal message, without AskUserQuestion. Their written answer resets the limit, unless the session has scheduled tasks."
 
 // Decide returns the run to record, or why the launch is denied.
 func (l Limits) Decide(x Launch, c Counts) (Run, string) {
 	run := Run{Agent: x.Agent, Model: x.Model}
 	if l.Disabled {
-		return run, "La política de esta sesión no permite subagentes. Haz el trabajo tú."
+		return run, "The policy of this session does not allow subagents. Do the work yourself."
 	}
 	role, known := roleOf(x.Agent)
 	if known && !x.Resumed {
 		if x.Model == "inherit" {
-			return run, "Indica el modelo del subagente con su nombre, no con inherit, o déjalo sin indicar."
+			return run, "Give the model of the subagent by its name, not with inherit, or leave it out."
 		}
 		if base := l.Models[role.ID]; x.Model != "" && rank(x.Model) > rank(base) {
 			m := reasonLine.FindStringSubmatch(x.Prompt)
 			if m == nil {
-				return run, fmt.Sprintf("%s usa %s y pides %s. Para escalar, añade a las instrucciones una línea «%s …» con el motivo, o quita model.", x.Agent, base, x.Model, reasonLabel)
+				return run, fmt.Sprintf("%s uses %s and you ask for %s. To escalate, add to the instructions a line \"%s …\" with the reason, or remove model.", x.Agent, base, x.Model, reasonLabel)
 			}
 			run.Escalated, run.Reason = true, strings.TrimSpace(m[1])
 		}
 	}
 	if x.Agent == Implementer && c.Implementing {
-		return run, "Ya hay un Implementer trabajando y dos no pueden escribir a la vez. Espera a que termine; en paralelo solo se puede leer."
+		return run, "There is already an Implementer working, and two cannot write at the same time. Wait until it ends; in parallel subagents may only read."
 	}
 	if budget := c.Profile.Budget(); !free(role, c.Runs) && spent(c.Runs) >= budget {
 		if budget == 0 {
-			return run, "Es una tarea de perfil bajo: se hace sin subagentes." + stopAndAsk
+			return run, "This is a task of low profile: it is done without subagents." + stopAndAsk
 		}
-		return run, fmt.Sprintf("Se alcanzó el límite de %d subagentes para esta solicitud (perfil %s).", budget, c.Profile) + stopAndAsk
+		return run, fmt.Sprintf("The limit of %d subagents for this request was reached (%s profile).", budget, c.Profile) + stopAndAsk
 	}
 	if run.Escalated {
 		n := 0
@@ -82,7 +83,7 @@ func (l Limits) Decide(x Launch, c Counts) (Run, string) {
 			}
 		}
 		if n >= l.MaxEscalations {
-			return run, fmt.Sprintf("Se alcanzó el límite de %d escalamientos para esta solicitud.", l.MaxEscalations) + stopAndAsk
+			return run, fmt.Sprintf("The limit of %d escalations for this request was reached.", l.MaxEscalations) + stopAndAsk
 		}
 	}
 	return run, ""

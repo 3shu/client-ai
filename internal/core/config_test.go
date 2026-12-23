@@ -231,3 +231,18 @@ func TestCheckOrganizations(t *testing.T) {
 		})
 	}
 }
+
+func TestConfigLanguage(t *testing.T) {
+	f := newConfigFixture(t)
+	for text, want := range map[string]string{"": "en", "language: en\n": "en", "language: es\n": "es",
+		"language: fr\n": "", "language: ES\n": "", "language:\n": "", "language: [es]\n": ""} {
+		c, diags := LoadConfig(writeFile(t, "config.yaml", f.valid()+text))
+		if want == "" { // invalid, and it stays in English
+			if len(diags) != 1 || diags[0].Code != CodeInvalidValue || c.Language != "en" {
+				t.Errorf("%q: %s, %v", text, c.Language, diags)
+			}
+		} else if len(diags) != 0 || c.Language != want {
+			t.Errorf("%q: %s, %v", text, c.Language, diags)
+		}
+	}
+}

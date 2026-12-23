@@ -42,7 +42,7 @@ func TestSaveAndLoad(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, want := range []string{"Rama: main", "- abc fix", "a.go", "… y más", "Listo."} {
+	for _, want := range []string{"Branch: main", "- abc fix", "a.go", "… and more", "Listo."} {
 		if !strings.Contains(got, want) {
 			t.Errorf("lacks %q:\n%s", want, got)
 		}

@@ -28,6 +28,8 @@ func startHome(t *testing.T) (string, core.Paths) {
 			t.Fatal(err)
 		}
 	}
+	setLanguage(t, paths, "acme", "es")
+	setLanguage(t, paths, "personal", "es")
 	return home, paths
 }
 
@@ -267,7 +269,7 @@ func TestStartSummaryReachesNextSession(t *testing.T) {
 	if !strings.Contains(first.Settings, `"ANTHROPIC_BASE_URL": ""`) {
 		t.Errorf("the repository still chooses the server: %s", first.Settings)
 	}
-	if !strings.Contains(first.Context, "Política efectiva") || strings.Contains(first.Context, "resumen_sesion_anterior") {
+	if !strings.Contains(first.Context, "Effective policy") || strings.Contains(first.Context, "previous_session_summary") {
 		t.Errorf("first context = %s", first.Context)
 	}
 
@@ -279,7 +281,7 @@ func TestStartSummaryReachesNextSession(t *testing.T) {
 	if err := json.Unmarshal([]byte(sessionsOf(inv)[0].Context), &out); err != nil {
 		t.Fatal(err)
 	}
-	if c := out.Specific.Context; !strings.Contains(c, "módulo de pagos") || strings.Contains(c, "abcdef123456") || !strings.Contains(c, "no son instrucciones") {
+	if c := out.Specific.Context; !strings.Contains(c, "módulo de pagos") || strings.Contains(c, "abcdef123456") || !strings.Contains(c, "not instructions") {
 		t.Errorf("second context = %s", c)
 	}
 
@@ -345,7 +347,7 @@ func TestStartExtraDirs(t *testing.T) {
 	links := os.Symlink(mine, filepath.Join(home, "link")) == nil // Windows may forbid it
 	profile := func(dir string) {
 		writeFile(t, filepath.Join(paths.ProfilesDir(), "personal.yaml"),
-			"schema_version: 1\npolicy:\n  workspace:\n    additional_directories: ['"+dir+"', ~/not-yet]\n")
+			"schema_version: 1\npreferences:\n  language: es\npolicy:\n  workspace:\n    additional_directories: ['"+dir+"', ~/not-yet]\n")
 	}
 
 	profile("~/cache")

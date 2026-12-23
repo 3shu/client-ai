@@ -12,6 +12,7 @@ import (
 	"time"
 	"unicode"
 
+	"github.com/3shu/client-ai/internal/i18n"
 	"github.com/3shu/client-ai/internal/security"
 	"github.com/3shu/client-ai/internal/session"
 )
@@ -24,7 +25,8 @@ const (
 	maxWords = 64
 )
 
-// Kind is what a memory is about. It is stored without its accent.
+// Kind is what a memory is about. Its value is what the database holds, which
+// does not depend on the language.
 type Kind string
 
 const (
@@ -36,17 +38,26 @@ const (
 // Kinds are the valid ones.
 var Kinds = []Kind{Rule, Decision, Architecture}
 
+var english = map[Kind]string{Rule: "rule", Decision: "decision", Architecture: "architecture"}
+
+// String is the name for the user.
 func (k Kind) String() string {
+	es := string(k)
 	if k == Decision {
-		return "decisión"
+		es = "decisión"
 	}
-	return string(k)
+	return i18n.T(english[k], es)
 }
 
-// ParseKind accepts a kind with or without its accent.
+// ParseKind accepts a kind in both languages, with or without its accent.
 func ParseKind(s string) (Kind, bool) {
-	k := Kind(fold(strings.TrimSpace(s)))
-	return k, slices.Contains(Kinds, k)
+	name := fold(strings.TrimSpace(s))
+	for _, k := range Kinds {
+		if name == string(k) || name == english[k] {
+			return k, true
+		}
+	}
+	return "", false
 }
 
 // Proposal is a memory that has not been stored yet.
@@ -80,20 +91,20 @@ type Entry struct {
 // Date is the day it was proposed or added.
 func (e Entry) Date() string { return e.At.Local().Format(time.DateOnly) }
 
-// Line is how a session receives it.
+// Line is how a session receives it: Claude reads the kind in English.
 func (e Entry) Line() string {
-	return fmt.Sprintf("- #%d %s (%s): %s\n", e.ID, e.Kind, e.Date(), e.Text)
+	return fmt.Sprintf("- #%d %s (%s): %s\n", e.ID, english[e.Kind], e.Date(), e.Text)
 }
 
 // Instructions tell Claude how to propose a memory.
 const Instructions = `
-Memoria: si aprendes algo que serviría en otra sesión y que no se deduce del código, de Git ni de CLAUDE.md, proponlo en tu respuesta final, en una línea propia y sin formato:
-Memoria (tipo): texto en una sola frase, con su motivo.
-El tipo es regla (cómo se trabaja aquí), decisión (qué se eligió y por qué) o arquitectura (cómo funciona algo que costó averiguar). Para sustituir una memoria: Memoria (decisión, reemplaza 7): texto. No propongas secretos ni el progreso de la tarea, y casi siempre no hará falta ninguna. Una persona decide cuáles se guardan.
+Memory: if you learn something that would help in another session and that cannot be deduced from the code, Git or CLAUDE.md, propose it in your final answer, on a line of its own and without formatting:
+Memory (type): text in a single sentence, with its reason, in the language of the conversation.
+The type is rule (how to work here), decision (what was chosen and why) or architecture (how something that was hard to find out works). To replace a memory: Memory (decision, replaces 7): text. Do not propose secrets or the progress of the task; most of the time none is needed. A person decides which ones are kept.
 `
 
 var (
-	proposal = regexp.MustCompile(`(?i)^ {0,3}memoria \(([^(),:]+)(?:,\s*reemplaza\s+#?(\d+)\s*)?\):(.*)$`)
+	proposal = regexp.MustCompile(`(?i)^ {0,3}(?:memory|memoria) \(([^(),:]+)(?:,\s*(?:replaces|reemplaza)\s+#?(\d+)\s*)?\):(.*)$`)
 	fence    = regexp.MustCompile("^ {0,3}(`{3,}|~{3,})(.*)$")
 )
 

@@ -22,8 +22,8 @@ func TestDocument(t *testing.T) {
 		{"accents", "Migrar la sesión del año, ¡ya!", nil, "migrar-la-sesion-del-ano-ya"},
 		{"combining accent", "sesio\u0301n", nil, "sesion"},
 		{"only the first line with text", "\n  Uno\nDos", nil, "uno"},
-		{"nothing usable", "¿¡…!?", nil, "tarea"},
-		{"other alphabet", "修复", nil, "tarea"},
+		{"nothing usable", "¿¡…!?", nil, "task"},
+		{"other alphabet", "修复", nil, "task"},
 		{"path", "../../etc/passwd", nil, "etc-passwd"},
 		{"cut at a word", "Añadir paginacion a la lista de usuarios registrados", nil, "anadir-paginacion-a-la-lista-de-usuarios"},
 		{"one long word", strings.Repeat("a", 90), nil, strings.Repeat("a", maxSlug)},
@@ -88,7 +88,7 @@ func TestTexts(t *testing.T) {
 	if len(c) > MaxContext || !utf8.ValidString(c) || !strings.Contains(c, doc) || !strings.Contains(c, "#1234567") {
 		t.Errorf("%d bytes:\n%s", len(c), c)
 	}
-	if c := Context(3, "x", ""); strings.Contains(c, "ocumento") {
+	if c := Context(3, "x", ""); strings.Contains(c, "ocument") {
 		t.Errorf("no document: %s", c)
 	}
 

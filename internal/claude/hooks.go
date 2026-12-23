@@ -10,6 +10,8 @@ import (
 	"github.com/3shu/client-ai/internal/policy"
 )
 
+// The texts of this file are for Claude, so they are always in English.
+
 // Limits is what the protective hooks enforce. It is fixed when the session
 // starts.
 type Limits struct {
@@ -38,31 +40,31 @@ func (l Limits) CheckTool(input []byte) (string, error) {
 		} `json:"tool_input"`
 	}
 	if err := json.Unmarshal(input, &in); err != nil {
-		return "", fmt.Errorf("entrada ilegible: %w", err)
+		return "", fmt.Errorf("unreadable input: %w", err)
 	}
 	if in.Tool == "" || in.Input == nil {
-		return "", errors.New("la entrada no trae la herramienta o sus datos")
+		return "", errors.New("the input lacks the tool or its data")
 	}
 	allowed := strings.Join(l.Models, ", ")
 	switch in.Tool {
 	case "WebFetch":
 		u, err := url.Parse(in.Input.URL)
 		if err != nil || u.Hostname() == "" {
-			return "", errors.New("la dirección de WebFetch no se puede leer")
+			return "", errors.New("the address of WebFetch cannot be read")
 		}
 		if !policy.HostAllowed(l.Hosts, u.Hostname()) {
-			return "La política no permite el host " + u.Hostname() + ". Permitidos: " + policy.Show(l.Hosts) + ".", nil
+			return "The policy does not allow the host " + u.Hostname() + ". Allowed: " + policy.Plain(l.Hosts) + ".", nil
 		}
 	case "Agent", "Task":
 		m := in.Input.Model
 		if m == "" || m == "inherit" {
 			if l.ExplicitModel {
-				return "Indica model en la llamada. Permitidos: " + allowed + ".", nil
+				return "Give model in the call. Allowed: " + allowed + ".", nil
 			}
 			return "", nil
 		}
 		if !ModelAllowed(m, l.Models) {
-			return "La política no permite el modelo " + m + " para subagentes. Permitidos: " + allowed + ".", nil
+			return "The policy does not allow the model " + m + " for subagents. Allowed: " + allowed + ".", nil
 		}
 	}
 	return "", nil
@@ -75,10 +77,10 @@ func (l Limits) CheckModelSwitch(input []byte) (string, error) {
 		Requested string `json:"requested_model"`
 	}
 	if err := json.Unmarshal(input, &in); err != nil {
-		return "", fmt.Errorf("entrada ilegible: %w", err)
+		return "", fmt.Errorf("unreadable input: %w", err)
 	}
 	if in.To == "" {
-		return "", errors.New("la entrada no trae el modelo")
+		return "", errors.New("the input lacks the model")
 	}
 	models := []string{in.To}
 	if in.Requested == "opusplan" { // Opus to plan and Sonnet to execute
@@ -86,7 +88,7 @@ func (l Limits) CheckModelSwitch(input []byte) (string, error) {
 	}
 	for _, m := range models {
 		if !ModelAllowed(m, l.Models) {
-			return "La política no permite el modelo " + m + ". Permitidos: " + strings.Join(l.Models, ", ") + ".", nil
+			return "The policy does not allow the model " + m + ". Allowed: " + strings.Join(l.Models, ", ") + ".", nil
 		}
 	}
 	return "", nil

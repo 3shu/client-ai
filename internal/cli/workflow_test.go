@@ -120,15 +120,15 @@ func TestStartDocumentsWithoutQuestion(t *testing.T) {
 
 	// Without --task nothing is asked, touched or created.
 	res, inv := startIn(t, terminal(""), repo)
-	if res.code != 0 || strings.Contains(res.out, question) || strings.Contains(res.out, "Tarea") || strings.Contains(hookText(t, sessionsOf(inv)[0].Context), "Documento") {
+	if res.code != 0 || strings.Contains(res.out, question) || strings.Contains(res.out, "Tarea") || strings.Contains(hookText(t, sessionsOf(inv)[0].Context), "ocument: ") {
 		t.Errorf("exit %d\n%s%s", res.code, res.out, res.err)
 	}
-	has(t, hookText(t, sessionsOf(inv)[0].Context), "Flujo:", "obligatorios: verify")
+	has(t, hookText(t, sessionsOf(inv)[0].Context), "Workflow:", "required: verify")
 
 	// Claude could not create the document.
 	writeFile(t, filepath.Join(paths.ProfilesDir(), "acme.yaml"), "schema_version: 1\npolicy:\n  permissions:\n    write: deny\n")
 	res, inv = startIn(t, terminal(""), repo, "--task", "Investigar un fallo")
-	if res.code != 0 || strings.Contains(res.out, question) || strings.Contains(hookText(t, sessionsOf(inv)[0].Context), "Documento") {
+	if res.code != 0 || strings.Contains(res.out, question) || strings.Contains(hookText(t, sessionsOf(inv)[0].Context), "ocument: ") {
 		t.Errorf("exit %d\n%s%s", res.code, res.out, res.err)
 	}
 	if d := diffSnapshots(before, snapshot(t, repo)); len(d) > 0 || readFile(t, projectFile(paths, "api")) != file {
@@ -186,7 +186,7 @@ func TestResume(t *testing.T) {
 	repo := repoDir(t, paths, "api")
 	commit(t, repo)
 	_, start, _ := say(t, paths, "api", "Migrar la tabla de sesiones", "Quedó la migración a medias.")
-	has(t, start, "Tarea #1 de client-ai: Migrar la tabla", "-migrar-la-tabla-de-sesiones.md", "retomar con el diff")
+	has(t, start, "Task #1 of client-ai: Migrar la tabla", "-migrar-la-tabla-de-sesiones.md", "resumed from the diff")
 	_, start, _ = say(t, paths, "api", "corrige una errata", "Falta la errata del título.")
 	has(t, start, "migración a medias") // a new task still gets the last summary of the project
 	if res, _ := startIn(t, terminal(""), repo); !strings.Contains(res.out, "2 abiertas (client-ai workflow list)") {
@@ -205,19 +205,19 @@ func TestResume(t *testing.T) {
 	}
 	t.Setenv("FAKE_CLAUDE_MESSAGE", "Falta la errata del título.")
 	res, start, first, args := resume(terminal(""), "1")
-	has(t, start, "migración a medias", "Tarea #1")
+	has(t, start, "migración a medias", "Task #1")
 	if strings.Contains(start, "errata") {
 		t.Errorf("the summary of the other task arrived:\n%s", start)
 	}
 	has(t, res.out, "Tarea      #1; riesgo alto; hasta 4 subagentes", "Modelo     opus", "última sesión de la tarea")
 	message := args[len(args)-1]
-	has(t, message, "Retoma la tarea #1", ".client-ai/work/", "Texto original de la tarea:\nMigrar la tabla de sesiones")
-	has(t, first, "alto (migración)")
+	has(t, message, "Resume task #1", ".client-ai/work/", "Original text of the task:\nMigrar la tabla de sesiones")
+	has(t, first, "high (migration)")
 
 	// The text around the task does not change its profile.
 	res, start, first, args = resume(terminal(""), "2")
 	has(t, start, "errata del título")
-	has(t, first, "bajo (cambio pequeño)", "sin subagentes")
+	has(t, first, "low (small change)", "no subagents")
 	has(t, res.out, "Modelo     haiku")
 	if strings.Contains(res.out, "Rama ") {
 		t.Errorf("same branch:\n%s", res.out)
@@ -300,8 +300,8 @@ func TestContextFits(t *testing.T) {
 	}
 	run("stop", `{"last_assistant_message":"`+strings.Repeat("resumen ", 2000)+`"}`)
 	text := hookText(t, run("session-start", "{}").out)
-	has(t, text, "regla8", "Flujo:", doc, "resumen_sesion_anterior")
-	_, summary, _ := strings.Cut(text, "<resumen_sesion_anterior>")
+	has(t, text, "regla8", "Workflow:", doc, "previous_session_summary")
+	_, summary, _ := strings.Cut(text, "<previous_session_summary>")
 	if len(text) > maxContext || len(summary) < 500 {
 		t.Errorf("%d bytes, %d of summary", len(text), len(summary))
 	}

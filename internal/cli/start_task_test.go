@@ -133,7 +133,7 @@ const denied = `"permissionDecision":"deny"`
 func TestSessionSmallTask(t *testing.T) {
 	_, paths := startHome(t)
 	res, hooks := play(t, paths, "api", []string{"--task", "corrige una errata"}, agent("t1", "explorer"))
-	checkHooks(t, hooks, "sin subagentes", denied)
+	checkHooks(t, hooks, "no subagents", denied)
 	if !strings.Contains(res.out, "Subagentes ninguno") {
 		t.Errorf("output:\n%s", res.out)
 	}
@@ -164,7 +164,7 @@ func TestSessionComplexTask(t *testing.T) {
 		agent("t6", "architect"), started("t6", "a4"), stopped("a4", file("a4")),
 		agent("t7", "explorer"), // over the budget
 	)
-	checkHooks(t, hooks, "alto (migración)", "", "", "", "", denied, "", "", "Motivo de escalamiento", "", "", "", "", "", "", "4 subagentes")
+	checkHooks(t, hooks, "high (migration)", "", "", "", "", denied, "", "", "Reason for escalation", "", "", "", "", "", "", "4 subagents")
 	if want := "Subagentes 4 (explorer 2, implementer 1, architect 1); escalamientos: 1; tokens: 400 de entrada y 28 de salida"; !strings.Contains(res.out, want) {
 		t.Errorf("output lacks %q:\n%s", want, res.out)
 	}
@@ -187,25 +187,25 @@ func TestSessionRequests(t *testing.T) {
 		prompt("sí, sigue"), agent("t5", "explorer"),
 		prompt("Integra los pagos"), prompt("corrige una errata"), // the profile stays high
 	)
-	checkHooks(t, hooks, "medio", "", "", "", denied, "", denied, "medio", "", "alto", "no baja: alto. Presupuesto: hasta 4")
+	checkHooks(t, hooks, "medium", "", "", "", denied, "", denied, "medium", "", "high", "never goes down: high. Budget: up to 4")
 
 	// After scheduling something nothing starts the budget again.
 	_, hooks = play(t, paths, "api", nil,
 		prompt("x"), agent("t1", "explorer"), pre("c", "CronCreate", m{"cron": "* * * * *", "prompt": "x"}), agent("t2", "explorer"),
 		prompt("x"), agent("t3", "explorer"))
-	checkHooks(t, hooks, "medio", "", "", "", "medio", denied)
+	checkHooks(t, hooks, "medium", "", "", "", "medium", denied)
 
 	// A message only reaches the subagents of the session.
 	_, hooks = play(t, paths, "api", nil, prompt("x"), agent("t1", "explorer"), started("t1", "a1"),
 		pre("m1", "SendMessage", m{"to": "a1", "message": "x"}), pre("m2", "SendMessage", m{"to": "other", "message": "x"}))
-	checkHooks(t, hooks, "medio", "", "", "", "otro ámbito")
+	checkHooks(t, hooks, "medium", "", "", "", "another scope")
 }
 
 func TestSessionWithoutSubagents(t *testing.T) {
 	_, paths := startHome(t)
-	writeFile(t, filepath.Join(paths.ProfilesDir(), "acme.yaml"), "schema_version: 1\npreferences:\n  topology: solo\n")
+	writeFile(t, filepath.Join(paths.ProfilesDir(), "acme.yaml"), "schema_version: 1\npreferences:\n  language: es\n  topology: solo\n")
 	res, hooks := play(t, paths, "api", []string{"--task", "Integra los pagos"}, agent("t1", "reviewer"))
-	checkHooks(t, hooks, "sin subagentes", denied)
+	checkHooks(t, hooks, "no subagents", denied)
 	if !strings.Contains(res.out, "riesgo alto (pagos); sin subagentes") {
 		t.Errorf("output:\n%s", res.out)
 	}
@@ -226,7 +226,7 @@ func TestUsageUnknown(t *testing.T) {
 	for name, file := range files {
 		t.Run(name, func(t *testing.T) {
 			res, hooks := play(t, paths, "api", nil, prompt("x"), agent("t1", "explorer"), started("t1", "a1"), stopped("a1", file))
-			checkHooks(t, hooks, "medio", "", "", "")
+			checkHooks(t, hooks, "medium", "", "", "")
 			if !strings.Contains(res.out, "Subagentes 1 (explorer 1); escalamientos: 0; consumo desconocido") {
 				t.Errorf("output:\n%s", res.out)
 			}

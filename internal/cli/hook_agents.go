@@ -67,7 +67,7 @@ func hookUserPrompt(ctx context.Context, d Deps, store *storage.Store, state hoo
 		fmt.Fprintln(errOut, err)
 	}
 	if len(found) > 0 {
-		text += "\n\nMemoria relacionada con el mensaje. " + memoryNote + "\n"
+		text += "\n\nMemory related to the message. " + memoryNote + "\n"
 		for _, e := range found {
 			text += e.Line()
 		}
@@ -93,7 +93,7 @@ func hookPreToolUse(ctx context.Context, d Deps, paths core.Paths, state hookSta
 		} `json:"tool_input"`
 	}
 	if err := json.Unmarshal(input, &in); err != nil {
-		return "", fmt.Errorf("entrada ilegible: %w", err)
+		return "", fmt.Errorf("unreadable input: %w", err)
 	}
 	if in.Tool == "WebFetch" {
 		return "", nil
@@ -113,7 +113,7 @@ func hookPreToolUse(ctx context.Context, d Deps, paths core.Paths, state hookSta
 	switch in.Tool {
 	case "Agent", "Task":
 		if in.ToolUse == "" {
-			return "", errors.New("la entrada no trae el identificador de la llamada")
+			return "", errors.New("the input lacks the id of the call")
 		}
 		x := orchestrator.Launch{Agent: in.Input.Agent, Model: in.Input.Model, Prompt: in.Input.Prompt}
 		if x.Agent == "" {
@@ -129,11 +129,11 @@ func hookPreToolUse(ctx context.Context, d Deps, paths core.Paths, state hookSta
 			return "", nil
 		}
 		if in.ToolUse == "" || to == "" {
-			return "", errors.New("la entrada no trae la llamada o el destinatario")
+			return "", errors.New("the input lacks the call or the recipient")
 		}
 		reason, known, err := store.ResumeAgent(ctx, id, d.now(), in.ToolUse, to, decide)
 		if err == nil && !known {
-			reason = "Solo se puede escribir a los subagentes de esta sesión, por su identificador. Otra sesión puede ser de otro ámbito."
+			reason = "You can only write to the subagents of this session, by their id. Another session may be of another scope."
 		}
 		return reason, err
 	case "CronCreate", "ScheduleWakeup":

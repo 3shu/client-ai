@@ -6,12 +6,14 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
 
 	"go.yaml.in/yaml/v3"
 
+	"github.com/3shu/client-ai/internal/i18n"
 	"github.com/3shu/client-ai/internal/platform"
 	"github.com/3shu/client-ai/internal/security"
 )
@@ -38,6 +40,8 @@ type Config struct {
 	Instances        map[string]ClaudeInstance
 	Scopes           map[string]string // scope ("personal" or an organization id) -> instance name
 	LogRetentionDays int
+	// Language is used outside a scope; each scope has its own in its profile.
+	Language string
 
 	scopesNode *yaml.Node
 	scopeKeys  map[string]*yaml.Node
@@ -60,7 +64,7 @@ func DefaultClaudeConfigDir(home string) string {
 }
 
 var (
-	configTopKeys      = []string{"schema_version", "claude", "logs"}
+	configTopKeys      = []string{"schema_version", "language", "claude", "logs"}
 	configClaudeKeys   = []string{"instances", "scopes"}
 	configInstanceKeys = []string{"executable", "config_dir"}
 	configLogsKeys     = []string{"retention_days"}
@@ -82,6 +86,7 @@ func LoadConfig(path string) (*Config, Diagnostics) {
 		Instances:        map[string]ClaudeInstance{},
 		Scopes:           map[string]string{},
 		LogRetentionDays: DefaultLogRetentionDays,
+		Language:         i18n.English,
 		scopeKeys:        map[string]*yaml.Node{},
 	}
 
@@ -91,6 +96,8 @@ func LoadConfig(path string) (*Config, Diagnostics) {
 		switch k.Value {
 		case "schema_version":
 			// checked by LoadYAML
+		case "language":
+			l.language(c, v)
 		case "claude":
 			hasClaude = true
 			l.claude(c, v)
@@ -367,6 +374,15 @@ func (l *configLoader) scopes(c *Config, n *yaml.Node) {
 	if _, ok := c.scopeKeys[PersonalScope]; !ok {
 		l.add(CodeMissingField, n, "Falta claude.scopes.personal.", "Asigna la instancia personal, por ejemplo personal: personal.")
 	}
+}
+
+func (l *configLoader) language(c *Config, n *yaml.Node) {
+	if n.Kind != yaml.ScalarNode || n.Tag != "!!str" || !slices.Contains(i18n.Languages, n.Value) {
+		l.add(CodeInvalidValue, n, i18n.T("Invalid value in language: ", "Valor no admitido en language: ")+security.Redact(n.Value),
+			i18n.T("Accepted values: ", "Valores aceptados: ")+strings.Join(i18n.Languages, ", ")+".")
+		return
+	}
+	c.Language = n.Value
 }
 
 func (l *configLoader) logs(c *Config, n *yaml.Node) {

@@ -125,7 +125,7 @@ Se puede definir en las capas 2, 3, 4 y 5.
 | `topology` (`auto` o `solo`) | 2, 4, 5 | Se limita a los agentes permitidos | `auto` |
 | `workflow` (solo `adaptive`) | 2, 4, 5 | Se añaden los pasos obligatorios | `adaptive` |
 | `tools` | 2, 4, 5 | Se quitan las no autorizadas | Vacía |
-| `language` | 2, 5 | Ninguno | `es`; pasa a `en` con el shell (`docs/plan-client-shell.md`) |
+| `language` (`en` o `es`) | 2, 5 | Ninguno | `en` |
 | `output_format` | 2, 5 | Ninguno | `markdown` |
 
 - **Modelo más cercano:** se ordenan `haiku`, `sonnet`, `opus`. Se toma el más alto permitido que no supere al pedido; si no hay, el más bajo permitido por encima.
@@ -183,10 +183,11 @@ Todos los archivos empiezan con `schema_version: 1`. Los campos opcionales se om
 
 ### `config.yaml`
 
-Solo guarda ajustes de la instalación. No admite `policy` ni `preferences`, y por eso no es una capa.
+Solo guarda ajustes de la instalación. No admite `policy` ni `preferences`, y por eso no es una capa. `language` (`en` o `es`, por defecto `en`) es el idioma de `client-ai` fuera de un ámbito; dentro de uno rige `preferences.language` de su perfil, y si no lo define, inglés.
 
 ```yaml
 schema_version: 1
+language: es
 logs:
   retention_days: 90
 ```

@@ -97,12 +97,13 @@ func checkTask(task string) error {
 // hookState is what the hooks of a session need. It lives next to the
 // settings file and is deleted with it.
 type hookState struct {
-	Project string        `json:"project"`
-	Scope   string        `json:"scope"`
-	Root    string        `json:"root"`
-	Head    string        `json:"head"` // commit when the session began
-	Limits  claude.Limits `json:"limits"`
-	Context string        `json:"context"`
+	Project  string        `json:"project"`
+	Scope    string        `json:"scope"`
+	Root     string        `json:"root"`
+	Head     string        `json:"head"` // commit when the session began
+	Limits   claude.Limits `json:"limits"`
+	Context  string        `json:"context"`
+	Language string        `json:"language"` // of the scope
 	// InstanceDir is where the transcripts of this session are.
 	InstanceDir string              `json:"instance_dir"`
 	Subagents   orchestrator.Limits `json:"subagents"`
@@ -259,11 +260,12 @@ func runStart(ctx context.Context, d Deps, out, errOut io.Writer, o startOptions
 	}
 	id := session.NewID(started)
 	pref, _ := eff.Get("preferences.model")
+	language, _ := eff.Get("preferences.language")
 	chosen := pref.Value.(string)
 	settings := claude.Translate(claude.Session{ID: id, Policy: eff, Sandbox: sandbox.Available, Root: root,
 		ClientDir: st.paths.Root, OtherInstances: others, ExtraDirs: extra, HookProgram: program, Repo: repo})
 	state := hookState{Project: p.ID, Scope: p.Scope(), Root: root, Head: session.Head(ctx, root),
-		Limits: claude.LimitsOf(eff, repo), Context: policyContext(p, eff),
+		Limits: claude.LimitsOf(eff, repo), Context: policyContext(p, eff), Language: language.Value.(string),
 		InstanceDir: instanceDir(st, inst), Subagents: claude.OrchestratorLimits(eff),
 		Guide: guide, Task: current.ID, Opening: opening}
 
@@ -281,7 +283,7 @@ func runStart(ctx context.Context, d Deps, out, errOut io.Writer, o startOptions
 
 	taskLine := ""
 	if current.ID != 0 {
-		taskLine = fmt.Sprintf("#%d; riesgo %s; %s", current.ID, class, state.Subagents.BudgetText(class.Profile))
+		taskLine = fmt.Sprintf("#%d; riesgo %s; %s", current.ID, class.Label(), state.Subagents.BudgetText(class.Profile))
 	}
 	printStart(out, st, p, eff, inst, chosen, sandbox, taskLine, state)
 	for _, l := range documentLines {
@@ -530,26 +532,27 @@ func printStart(out io.Writer, st *state, p project.Project, eff *policy.Effecti
 }
 
 // policyContext tells Claude the rules of the session. It informs; what
-// enforces them are the settings and the hooks.
+// enforces them are the settings and the hooks. The language goes first because
+// a long policy is cut.
 func policyContext(p project.Project, eff *policy.Effective) string {
 	var b strings.Builder
-	fmt.Fprintf(&b, "Sesión preparada por client-ai. Proyecto %s, ámbito %s.\n\nPolítica efectiva (la aplica Claude Code; no intentes rodearla):\n", p.ID, p.Scope())
+	fmt.Fprintf(&b, "Session prepared by client-ai. Project %s, scope %s.\n\n%s\n\nEffective policy (Claude Code enforces it; do not try to get around it):\n", p.ID, p.Scope(), claude.LanguageRule(eff))
 	block := policy.BlockPolicy
 	for _, r := range eff.Items {
 		if r.Key.Block != block && r.Key.Block == policy.BlockConventions {
-			b.WriteString("\nConvenciones:\n")
+			b.WriteString("\nConventions:\n")
 		}
 		block = r.Key.Block
 		switch {
 		case block == policy.BlockPolicy, block == policy.BlockConventions:
-			fmt.Fprintf(&b, "- %s: %s\n", r.Key.Path, policy.Show(r.Value))
-		case r.Key.Path == "language", r.Key.Path == "output_format":
-			fmt.Fprintf(&b, "- %s: %s\n", r.Key.Path, policy.Show(r.Value))
+			fmt.Fprintf(&b, "- %s: %s\n", r.Key.Path, policy.Plain(r.Value))
+		case r.Key.Path == "output_format":
+			fmt.Fprintf(&b, "- %s: %s\n", r.Key.Path, policy.Plain(r.Value))
 		}
 	}
-	b.WriteString("\nReglas fijas:\n")
+	b.WriteString("\nFixed rules:\n")
 	for _, r := range eff.Rules {
-		fmt.Fprintf(&b, "- %s\n", r.Text)
+		fmt.Fprintf(&b, "- %s\n", r.En)
 	}
 	return b.String()
 }

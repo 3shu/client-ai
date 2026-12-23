@@ -3,24 +3,26 @@ package orchestrator
 import (
 	"fmt"
 	"strings"
+
+	"github.com/3shu/client-ai/internal/i18n"
 )
 
 // Strategy tells Claude how to use the subagents. It advises; the settings
 // and the hooks are what limit.
 func (l Limits) Strategy() string {
 	if l.Disabled {
-		return "\nEstrategia: trabaja sin subagentes; esta sesión no los permite.\n"
+		return "\nStrategy: work without subagents; this session does not allow them.\n"
 	}
 	var b strings.Builder
 	b.WriteString(`
-Estrategia:
-- Trabaja sin subagentes por defecto. Delega solo si la investigación no cabe en tu contexto, si hay unidades independientes o si hace falta verificación independiente, y di cuál es el motivo. El número de archivos no es un motivo.
-- Usa los agentes ` + agentPrefix + `*. En paralelo solo se puede leer: hay un único Implementer a la vez, y tú no edites los mismos archivos mientras trabaja.
-- Pasa los documentos por su ruta, sin parafrasearlos.
-- Cada solicitud lleva un perfil de riesgo calculado con reglas simples. Si ves más riesgo, trátala como más arriesgada: pide una revisión. En riesgo alto o crítico, pide siempre un Reviewer al terminar, y un Security Reviewer si toca seguridad o datos. El primero de cada uno no gasta presupuesto.
-- Sigue con el trabajo autorizado. Detente solo ante una decisión humana, una denegación o un límite.
-- Para usar en un rol un modelo superior al suyo, añade a sus instrucciones una línea «` + reasonLabel + ` …».
-Modelo de cada rol:`)
+Strategy:
+- Work without subagents by default. Delegate only if the research does not fit in your context, if there are independent units or if independent verification is needed, and say which is the reason. The number of files is not a reason.
+- Use the ` + agentPrefix + `* agents. In parallel they may only read: there is a single Implementer at a time, and you do not edit the same files while it works.
+- Pass documents by their path, without paraphrasing them.
+- Each request carries a risk profile calculated with simple rules. If you see more risk, treat it as riskier: ask for a review. With high or critical risk, always ask for a Reviewer at the end, and for a Security Reviewer if it touches security or data. The first of each does not spend budget.
+- Go on with the authorized work. Stop only for a human decision, a denial or a limit.
+- To use in a role a model above its own, add to its instructions a line "` + reasonLabel + ` …".
+Model of each role:`)
 	for _, r := range Roles {
 		fmt.Fprintf(&b, " %s %s;", r.AgentName(), l.Models[r.ID])
 	}
@@ -30,17 +32,21 @@ Modelo de cada rol:`)
 // Request is the line added to each message of the user. inForce is the
 // profile of the session, which may be above the one of the message.
 func (l Limits) Request(c Classification, inForce Profile) string {
-	text := "Perfil de esta solicitud: " + c.String() + "."
+	text := "Profile of this request: " + c.String() + "."
 	if inForce > c.Profile {
-		text += " Rige el de la sesión, que no baja: " + inForce.String() + "."
+		text += " The one of the session applies, which never goes down: " + inForce.String() + "."
 	}
-	return text + " Presupuesto: " + l.BudgetText(inForce) + "."
+	return text + " Budget: " + l.budget(inForce, "up to %d subagents", "no subagents") + "."
 }
 
-// BudgetText says how many subagents a profile may launch.
+// BudgetText tells the user how many subagents a profile may launch.
 func (l Limits) BudgetText(p Profile) string {
+	return l.budget(p, i18n.T("up to %d subagents", "hasta %d subagentes"), i18n.T("no subagents", "sin subagentes"))
+}
+
+func (l Limits) budget(p Profile, some, none string) string {
 	if n := p.Budget(); n > 0 && !l.Disabled {
-		return fmt.Sprintf("hasta %d subagentes", n)
+		return fmt.Sprintf(some, n)
 	}
-	return "sin subagentes"
+	return none
 }

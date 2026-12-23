@@ -182,8 +182,10 @@ conventions:
 			want: []want{{"CFG-003", 3, 22, "verify"}}},
 		{name: "unknown workflow", scope: profile, src: "preferences:\n  workflow: strict\n",
 			want: []want{{"CFG-003", 2, 13, "adaptive"}}},
-		{name: "empty text", scope: profile, src: "preferences:\n  language: \"\"\n",
-			want: []want{{"CFG-003", 2, 13, ""}}},
+		{name: "empty text", scope: profile, src: "preferences:\n  output_format: \"\"\n",
+			want: []want{{"CFG-003", 2, 18, ""}}},
+		{name: "unknown language", scope: profile, src: "preferences:\n  language: fr\n",
+			want: []want{{"CFG-003", 2, 13, "en, es"}}},
 		{name: "bad convention id", scope: project, src: "conventions:\n  Commit_Format:\n    rule: x\n",
 			want: []want{{"CFG-003", 2, 3, ""}}},
 
@@ -259,7 +261,7 @@ func TestDefaultsMatchPolicyDocument(t *testing.T) {
 		{"preferences.topology", "auto"},
 		{"preferences.workflow", "adaptive"},
 		{"preferences.tools", []string{}},
-		{"preferences.language", "es"},
+		{"preferences.language", "en"},
 		{"preferences.output_format", "markdown"},
 	}
 	if len(d) != len(tests) {

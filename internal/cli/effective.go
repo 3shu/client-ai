@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/3shu/client-ai/internal/core"
+	"github.com/3shu/client-ai/internal/i18n"
 	"github.com/3shu/client-ai/internal/policy"
 	"github.com/3shu/client-ai/internal/project"
 )
@@ -63,10 +64,26 @@ func identify(ctx context.Context, d Deps, st *state, id, dir string, confirm fu
 		return project.Project{}, st.orgDiags, nil
 	}
 	p, diags, err := st.registry.Identify(ctx, d.git(), st.remotePatterns(), id, dir)
+	if err == nil && p.ID != "" {
+		st.speak(p.Scope())
+	}
 	if err == nil && confirm != nil && len(diags) == 1 && diags[0].Code == core.CodeRemoteMismatch && confirm(diags[0]) {
 		diags = nil
 	}
 	return p, diags, err
+}
+
+// speak changes to the language of a scope. If its profile cannot be read, the
+// one of config.yaml stays.
+func (st *state) speak(scope string) {
+	file, err := st.paths.ProfileFile(scope)
+	if err != nil {
+		return
+	}
+	if profile, diags := policy.LoadProfile(file); !diags.HasErrors() {
+		lang, _ := profile.Items["preferences.language"].Data.(string)
+		i18n.Set(lang)
+	}
 }
 
 func (d Deps) now() time.Time {
@@ -102,7 +119,7 @@ func printEffective(out io.Writer, st *state, p project.Project, eff *policy.Eff
 	w.Flush()
 	fmt.Fprint(out, "\nReglas fijas\n")
 	for _, r := range eff.Rules {
-		fmt.Fprintf(out, "  %d. %s\n", r.ID, r.Text)
+		fmt.Fprintf(out, "  %d. %s\n", r.ID, r.Text())
 	}
 	if len(warnings) > 0 {
 		fmt.Fprintf(out, "\nAvisos\n\n%s", warnings.Format(st.home))

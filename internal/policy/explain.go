@@ -9,9 +9,17 @@ import (
 
 // Show renders a value for the user.
 func Show(v any) string {
+	if list, ok := v.([]string); ok && len(list) == 0 {
+		return "ninguno"
+	}
+	return Plain(v)
+}
+
+// Plain renders a value for Claude, always in English.
+func Plain(v any) string {
 	if list, ok := v.([]string); ok {
 		if len(list) == 0 {
-			return "ninguno"
+			return "none"
 		}
 		return strings.Join(list, ", ")
 	}

@@ -14,6 +14,7 @@ import (
 
 	"github.com/3shu/client-ai/internal/claude"
 	"github.com/3shu/client-ai/internal/core"
+	"github.com/3shu/client-ai/internal/i18n"
 	"github.com/3shu/client-ai/internal/platform"
 	"github.com/3shu/client-ai/internal/project"
 )
@@ -80,8 +81,20 @@ func (d Deps) paths() (core.Paths, error) {
 	return core.DefaultPaths()
 }
 
+// speak uses the language of config.yaml, until a command knows its scope.
+func (d Deps) speak() {
+	lang := i18n.English
+	if paths, err := d.paths(); err == nil {
+		if cfg, _ := core.LoadConfig(paths.ConfigFile()); cfg != nil {
+			lang = cfg.Language
+		}
+	}
+	i18n.Set(lang)
+}
+
 // NewRootCmd builds the command tree.
 func NewRootCmd(d Deps) *cobra.Command {
+	d.speak() // before the texts of the commands are chosen
 	root := &cobra.Command{
 		Use:           "client-ai",
 		Short:         "Prepara, limita y registra sesiones de Claude Code",

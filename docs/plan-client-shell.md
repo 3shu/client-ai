@@ -148,7 +148,7 @@ Cada tarea empieza por sus pruebas y termina con `gofmt -l .`, `go vet ./...` y 
 | --- | --- | --- | --- |
 | 0 | Marcar el plan como aprobado y actualizar `CLAUDE.md`, `context.md`, la especificación y `politicas.md` | Solo cambian archivos Markdown | Sí |
 | 1 | Comprobar los supuestos 9 a 12 | Cada uno queda confirmado o falso, y se corrige este plan antes de seguir | Sí |
-| 2 | Base del idioma: `i18n`, idioma por ámbito, `language` en `config.yaml` e instrucciones de Claude | Sin elección, inglés; un ámbito en español y otro en inglés no se mezclan; con `es`, conversación en español y regla del repositorio en inglés; memorias de ambos idiomas | |
+| 2 | Base del idioma: `i18n`, idioma por ámbito, `language` en `config.yaml` e instrucciones de Claude | Sin elección, inglés; un ámbito en español y otro en inglés no se mezclan; con `es`, conversación en español y regla del repositorio en inglés; memorias de ambos idiomas | Sí |
 | 3 | Separar la preparación y el cierre de `runStart` | Las pruebas actuales de `start` pasan sin cambiarlas | |
 | 4 | Conversación `stream-json` | Con el Claude falso: turnos, texto parcial, líneas desconocidas, salida inesperada, interrupción, reanudar sin repetir el contexto y turnos sin mensaje | |
 | 5 | Herramienta de permisos y preguntas | Sí, no, cierre a medias, token incorrecto, respuesta lenta y varias preguntas | |
