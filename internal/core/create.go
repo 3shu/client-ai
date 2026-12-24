@@ -93,6 +93,7 @@ func EncodeYAML(v any) ([]byte, error) {
 
 // NewConfig is what `init` writes to config.yaml.
 type NewConfig struct {
+	Language  string            // "" leaves the default
 	Instances []ClaudeInstance  // written in this order
 	Scopes    map[string]string // scope -> instance name
 }
@@ -138,18 +139,43 @@ func RenderConfig(c NewConfig) ([]byte, error) {
 			str("retention_days"), {Kind: yaml.ScalarNode, Tag: "!!int", Value: fmt.Sprint(DefaultLogRetentionDays)},
 		}},
 	}}
+	if c.Language != "" {
+		doc.Content = append(doc.Content, str("language"), str(c.Language))
+	}
 	return EncodeYAML(doc)
 }
 
-// RenderProfile returns the text of a new, empty profile: the layer exists
-// but adds nothing until the user writes preferences or policy in it.
-func RenderProfile(scope string) []byte {
-	return []byte(fmt.Sprintf(`schema_version: %d
+// NewProfile is what the first questions decide for a profile.
+type NewProfile struct {
+	Execute string   // "" leaves the default
+	Dirs    []string // caches of the tools, open to the commands
+	Hosts   []string
+}
+
+// RenderProfile returns the text of a new profile. Without choices the layer
+// exists but adds nothing until the user writes preferences or policy in it.
+func RenderProfile(scope string, p NewProfile) ([]byte, error) {
+	text := []byte(fmt.Sprintf(`schema_version: %d
 # Profile %s: preferences and limits of this scope.
 # Example:
 # preferences:
 #   language: es  # en by default
 `, SchemaVersion, scope))
+	policy := map[string]any{}
+	if p.Execute != "" {
+		policy["permissions"] = map[string]string{"execute": p.Execute}
+	}
+	if len(p.Dirs) > 0 {
+		policy["workspace"] = map[string][]string{"additional_directories": p.Dirs}
+	}
+	if len(p.Hosts) > 0 {
+		policy["network"] = map[string][]string{"allowed_hosts": p.Hosts}
+	}
+	if len(policy) == 0 {
+		return text, nil
+	}
+	block, err := EncodeYAML(map[string]any{"policy": policy})
+	return append(text, block...), err
 }
 
 func str(s string) *yaml.Node { return &yaml.Node{Kind: yaml.ScalarNode, Tag: "!!str", Value: s} }

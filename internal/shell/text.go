@@ -120,13 +120,13 @@ func requestText(r *claude.Request, q *claude.Question) string {
 	var b strings.Builder
 	if q != nil {
 		if q.Header != "" {
-			b.WriteString(reveal(q.Header) + "\n")
+			b.WriteString(Reveal(q.Header) + "\n")
 		}
-		b.WriteString(reveal(q.Text) + "\n")
+		b.WriteString(Reveal(q.Text) + "\n")
 		for i, o := range q.Options {
-			b.WriteString("\n" + strconv.Itoa(i+1) + ". " + reveal(o.Label))
+			b.WriteString("\n" + strconv.Itoa(i+1) + ". " + Reveal(o.Label))
 			if o.Description != "" {
-				b.WriteString("\n   " + reveal(o.Description))
+				b.WriteString("\n   " + Reveal(o.Description))
 			}
 		}
 		if q.Multi {
@@ -134,10 +134,10 @@ func requestText(r *claude.Request, q *claude.Question) string {
 		}
 		return b.String()
 	}
-	b.WriteString(reveal(r.Tool))
+	b.WriteString(Reveal(r.Tool))
 	var fields map[string]json.RawMessage
 	if json.Unmarshal(r.Input, &fields) != nil {
-		return b.String() + "\n" + reveal(string(r.Input))
+		return b.String() + "\n" + Reveal(string(r.Input))
 	}
 	names := slices.Sorted(maps.Keys(fields))
 	if i := slices.Index(names, "command"); i > 0 { // the most important, first
@@ -149,7 +149,7 @@ func requestText(r *claude.Request, q *claude.Question) string {
 			s = string(fields[name])
 		}
 		// Indented, so that a value cannot pass as another field.
-		b.WriteString("\n" + reveal(name) + ": " + strings.ReplaceAll(reveal(s), "\n", "\n  "))
+		b.WriteString("\n" + Reveal(name) + ": " + strings.ReplaceAll(Reveal(s), "\n", "\n  "))
 	}
 	return b.String()
 }
@@ -192,8 +192,8 @@ func clean(s string) string {
 	}, strings.ReplaceAll(s, "\t", "    "))
 }
 
-// reveal shows as an escape what clean removes, to approve only what is seen.
-func reveal(s string) string {
+// Reveal shows as an escape what clean removes, to approve only what is seen.
+func Reveal(s string) string {
 	var b strings.Builder
 	for _, r := range s {
 		if r == '\n' || unicode.IsPrint(r) {

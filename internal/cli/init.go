@@ -32,6 +32,10 @@ type initOptions struct {
 	org         string
 	orgName     string
 	orgRemotes  []string
+
+	// Only from the questions of the shell.
+	language string
+	profile  core.NewProfile // of the personal scope
 }
 
 func newInitCmd(d Deps) *cobra.Command {
@@ -165,7 +169,15 @@ func runInit(ctx context.Context, d Deps, out io.Writer, o initOptions) error {
 		if err != nil {
 			return err
 		}
-		created, err := core.CreateFile(file, core.RenderProfile(scope))
+		var chosen core.NewProfile
+		if scope == core.PersonalScope {
+			chosen = o.profile
+		}
+		text, err := core.RenderProfile(scope, chosen)
+		if err != nil {
+			return err
+		}
+		created, err := core.CreateFile(file, text)
 		if err != nil {
 			return err
 		}
@@ -198,6 +210,7 @@ func newConfig(d Deps, out io.Writer, home string, o initOptions) (core.NewConfi
 		return core.NewConfig{}, err
 	}
 	nc := core.NewConfig{
+		Language:  o.language,
 		Instances: []core.ClaudeInstance{{Name: personalInstance, Executable: exe, ConfigDir: filepath.Clean(personalDir)}},
 		Scopes:    map[string]string{core.PersonalScope: personalInstance},
 	}

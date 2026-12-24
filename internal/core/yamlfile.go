@@ -196,3 +196,16 @@ func MappingValue(m *yaml.Node, key string) (*yaml.Node, *yaml.Node) {
 	}
 	return nil, nil
 }
+
+// SameYAML reports whether two nodes say the same, comments aside.
+func SameYAML(a, b *yaml.Node) bool {
+	if a.Kind != b.Kind || a.Tag != b.Tag || a.Value != b.Value || a.Anchor != b.Anchor || len(a.Content) != len(b.Content) {
+		return false
+	}
+	for i := range a.Content {
+		if !SameYAML(a.Content[i], b.Content[i]) {
+			return false
+		}
+	}
+	return true
+}

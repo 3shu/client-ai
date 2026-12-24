@@ -38,9 +38,15 @@ func runShell(ctx context.Context, d Deps, out, errOut io.Writer) error {
 	if d.In != nil {
 		d.In = bufio.NewReader(d.In) // one for all the answers: it reads ahead
 	}
+	if d.Interactive && d.In != nil {
+		if err := setup(ctx, d, out); err != nil {
+			return err
+		}
+	}
+	accepted := ""
 	for next := (shell.Next{}); ; {
 		var err error
-		next, err = shellSession(ctx, d, screen, out, errOut, startOptions{shell: true, task: next.Task, resume: next.Resume})
+		next, err = shellSession(ctx, d, screen, out, errOut, startOptions{shell: true, task: next.Task, resume: next.Resume, accepted: &accepted})
 		if err != nil || next == (shell.Next{}) {
 			return err
 		}

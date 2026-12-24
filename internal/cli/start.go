@@ -77,6 +77,9 @@ type startOptions struct {
 	task   string // a new task
 	resume int64  // or the number of one
 	shell  bool   // client-ai shows the conversation, not Claude Code
+	// accepted are the repository settings the person accepted since client-ai
+	// opened; nil does not ask. Claude Code asks by itself, but not with -p.
+	accepted *string
 }
 
 const maxTask = 8000 // bytes; Windows limits the whole command line to 32 KiB
@@ -284,6 +287,7 @@ func prepareSession(ctx context.Context, d Deps, out, errOut io.Writer, o startO
 		return nil, stop(diags)
 	}
 	warnings = append(warnings, diags...)
+	repoDiags := diags
 
 	extra, missing, diags := extraDirs(st, cfg, eff, root)
 	if diags.HasErrors() {
@@ -300,6 +304,11 @@ func prepareSession(ctx context.Context, d Deps, out, errOut io.Writer, o startO
 	}
 
 	// Last, so that nobody answers for a session that will not open.
+	if o.accepted != nil {
+		if err := acceptRepo(d.In, out, st, repoDiags, o.accepted); err != nil {
+			return nil, err
+		}
+	}
 	documents, documentLines := false, []string(nil)
 	if o.task != "" || current.Document != "" {
 		if documents, documentLines, err = prepareDocuments(ctx, d.In, out, &p, eff, root); err != nil {

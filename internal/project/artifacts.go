@@ -82,7 +82,7 @@ func SetArtifacts(file, value string) error {
 			break
 		}
 	}
-	if !sameYAML(root, newRoot) {
+	if !core.SameYAML(root, newRoot) {
 		return fail("no se puede añadir una línea con seguridad")
 	}
 	if err := core.ReplaceFile(target, edited); err != nil {
@@ -102,16 +102,4 @@ func projectNode(data []byte) (root, project *yaml.Node) {
 		return nil, nil
 	}
 	return doc.Content[0], project
-}
-
-func sameYAML(a, b *yaml.Node) bool {
-	if a.Kind != b.Kind || a.Tag != b.Tag || a.Value != b.Value || a.Anchor != b.Anchor || len(a.Content) != len(b.Content) {
-		return false
-	}
-	for i := range a.Content {
-		if !sameYAML(a.Content[i], b.Content[i]) {
-			return false
-		}
-	}
-	return true
 }

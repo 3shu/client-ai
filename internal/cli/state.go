@@ -13,6 +13,7 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/3shu/client-ai/internal/core"
+	"github.com/3shu/client-ai/internal/i18n"
 	"github.com/3shu/client-ai/internal/organization"
 	"github.com/3shu/client-ai/internal/platform"
 	"github.com/3shu/client-ai/internal/project"
@@ -146,10 +147,15 @@ func withProject(cmd *cobra.Command, d Deps, write bool, f func(context.Context,
 
 // confirm asks a question whose default answer is no.
 func confirm(in *bufio.Reader, out io.Writer, question string) bool {
-	fmt.Fprintf(out, "%s [s/N]: ", question)
+	fmt.Fprintf(out, "%s %s: ", question, i18n.T("[y/N]", "[s/N]"))
 	line, _ := in.ReadString('\n')
-	switch strings.ToLower(strings.TrimSpace(line)) {
-	case "s", "si", "sí":
+	return isYes(line)
+}
+
+// isYes accepts both languages, whichever the question is in.
+func isYes(answer string) bool {
+	switch strings.ToLower(strings.TrimSpace(answer)) {
+	case "y", "yes", "s", "si", "sí":
 		return true
 	}
 	return false

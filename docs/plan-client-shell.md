@@ -145,6 +145,11 @@ Cómo cambia el diseño:
 - **Tareas** (tarea 7). Una sesión tiene una sola tarea, así que `/tarea` y `/retomar` cierran la sesión actual, ofrecen verificar su tarea y abren otra conversación, con su modelo y su política. Antes de cerrar se comprueba que la tarea sea válida, y no se cambia mientras Claude trabaja.
 - **Panel** (tarea 7). Se muestra desde 92 columnas, para dejar 60 a la conversación. También se actualiza cuando termina una herramienta si se lanzó algún subagente. La memoria muestra las aprobadas y las que faltan por revisar.
 - **Costo** (tarea 7). Claude Code da un total acumulado y, según su documentación, lo recupera al reanudar si el proceso terminó con normalidad. Si el total baja, el shell suma el anterior.
+- **Configuración inicial** (tarea 8). Se pregunta en texto, antes de abrir la pantalla, y se escribe después de la última respuesta. La primera respuesta de idioma vale para `config.yaml` y para el ámbito de ese repositorio; el otro ámbito se pregunta al abrirlo.
+- **Perfiles que ya existen** (tarea 8). Solo se les añade `preferences.language` si falta, y el resto queda igual, con sus comentarios. La autonomía y las herramientas se preguntan al crear el perfil personal y valen para todos los repositorios personales. Sin sandbox no se preguntan.
+- **Herramientas** (tarea 8). Go abre las carpetas `GOMODCACHE` y `GOCACHE` y los hosts `proxy.golang.org` y `sum.golang.org`; Node abre `~/.npm` y `registry.npmjs.org`. Los comandos pueden escribir en esas cachés, y lo que dejen puede usarse después fuera del sandbox: la pregunta lo advierte.
+- **Registro** (tarea 8). Si el remote es de una organización, no se pregunta el ámbito. Desde un worktree se registra el repositorio principal.
+- **`AVI-305`** (tarea 8). Se acepta cada vez que se abre `client-ai`, no en cada `/tarea`, salvo que cambie el contenido de esos archivos. `start` no pregunta.
 - **Windows** (supuesto 10) se comprueba en una computadora con Windows antes de repartirlo a quien lo use ahí.
 
 ## Tareas en orden
@@ -161,7 +166,7 @@ Cada tarea empieza por sus pruebas y termina con `gofmt -l .`, `go vet ./...` y 
 | 5 | Herramienta de permisos y preguntas | Sí, no, cierre a medias, token incorrecto, respuesta lenta y varias preguntas | Sí |
 | 6 | Pantalla: conversación, cuadro y permisos | Eventos simulados; Enter no aprueba; los caracteres de control no se muestran | Sí |
 | 7 | Panel y tareas | Cada dato con su origen; terminal estrecha; crear, retomar y cerrar una tarea | Sí |
-| 8 | Configuración inicial y registro del repositorio | Sin configuración, con ella y a medias; cancelar no deja nada escrito; nunca toca las instancias | |
+| 8 | Configuración inicial y registro del repositorio | Sin configuración, con ella y a medias; cancelar no deja nada escrito; nunca toca las instancias | Sí |
 | 9 | `client-ai` sin argumentos abre el shell | Con y sin terminal | |
 | 10 | Recorrido completo con el modelo simulado | Dos ámbitos; instancias intactas; ningún dato pasa de uno a otro | |
 | 11 | Traducir los comandos actuales, un paquete por vez | La salida en español no cambia; en inglés no queda texto en español | |
