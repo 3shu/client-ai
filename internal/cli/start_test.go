@@ -53,12 +53,20 @@ func sessionsOf(inv []testenv.Invocation) []testenv.Invocation {
 	return slices.DeleteFunc(slices.Clone(inv), func(i testenv.Invocation) bool { return i.Settings == "" })
 }
 
-func query(t *testing.T, paths core.Paths, q string) string {
+// openDB waits for a lock, as the product does: a hook killed while it was
+// writing can hold it for a moment.
+func openDB(t *testing.T, paths core.Paths) *sql.DB {
 	t.Helper()
-	db, err := sql.Open("sqlite", paths.Database())
+	db, err := sql.Open("sqlite", paths.Database()+"?_pragma=busy_timeout(5000)")
 	if err != nil {
 		t.Fatal(err)
 	}
+	return db
+}
+
+func query(t *testing.T, paths core.Paths, q string) string {
+	t.Helper()
+	db := openDB(t, paths)
 	defer db.Close()
 	var s sql.NullString
 	if err := db.QueryRow(q).Scan(&s); err != nil {
@@ -69,10 +77,7 @@ func query(t *testing.T, paths core.Paths, q string) string {
 
 func execSQL(t *testing.T, paths core.Paths, q string) {
 	t.Helper()
-	db, err := sql.Open("sqlite", paths.Database())
-	if err != nil {
-		t.Fatal(err)
-	}
+	db := openDB(t, paths)
 	defer db.Close()
 	if _, err := db.Exec(q); err != nil {
 		t.Fatalf("%s: %v", q, err)
