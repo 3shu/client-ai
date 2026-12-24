@@ -65,7 +65,7 @@ func identify(ctx context.Context, d Deps, st *state, id, dir string, confirm fu
 	}
 	p, diags, err := st.registry.Identify(ctx, d.git(), st.remotePatterns(), id, dir)
 	if err == nil && p.ID != "" {
-		st.speak(p.Scope())
+		st.speak(p)
 	}
 	if err == nil && confirm != nil && len(diags) == 1 && diags[0].Code == core.CodeRemoteMismatch && confirm(diags[0]) {
 		diags = nil
@@ -73,10 +73,25 @@ func identify(ctx context.Context, d Deps, st *state, id, dir string, confirm fu
 	return p, diags, err
 }
 
-// speak changes to the language of a scope. If its profile cannot be read, the
-// one of config.yaml stays.
-func (st *state) speak(scope string) {
-	file, err := st.paths.ProfileFile(scope)
+// languageOf is the language the file of a project chooses, or "".
+func languageOf(p project.Project) string {
+	if p.Root == nil {
+		return ""
+	}
+	values := policy.NewValues(policy.LayerProject)
+	values.Add(p.File, p.Root)
+	lang, _ := values.Items["preferences.language"].Data.(string)
+	return lang
+}
+
+// speak changes to the language of a project or, if it has none, of its scope.
+// If the profile cannot be read, the one of config.yaml stays.
+func (st *state) speak(p project.Project) {
+	if lang := languageOf(p); lang != "" {
+		i18n.Set(lang)
+		return
+	}
+	file, err := st.paths.ProfileFile(p.Scope())
 	if err != nil {
 		return
 	}

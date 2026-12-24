@@ -193,9 +193,9 @@ func TestLoadRegistryErrors(t *testing.T) {
 				return map[string]string{"project-a": strings.Replace(projectA(e), "  risk: high\n", "  risk: extreme\n  langauge: go\n", 1), "project-b": projectB(e)}
 			},
 			want: []string{"CFG-003", "CFG-002"}, kept: []string{"project-a", "project-b"}},
-		{name: "language preference not allowed in project",
+		{name: "output format not allowed in project",
 			files: func(e env) map[string]string {
-				return map[string]string{"project-b": projectB(e) + "preferences:\n  language: en\n"}
+				return map[string]string{"project-b": projectB(e) + "preferences:\n  output_format: text\n"}
 			},
 			want: []string{"CFG-004"}, kept: []string{"project-b"}},
 		{name: "bad repository_url",

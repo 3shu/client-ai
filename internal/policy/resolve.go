@@ -190,6 +190,13 @@ func (r *resolver) policy(k Key) {
 		if !ok {
 			continue
 		}
+		if k.OfProject && l.Layer == LayerProfile && r.in.Scope == core.PersonalScope && r.in.Organization == nil && r.in.Repository != nil {
+			if _, own := r.in.Repository.Items[k.full()]; own {
+				v.Note = i18n.T("the repository has its own", "el repositorio tiene el suyo")
+				res.Discarded = append(res.Discarded, v)
+				continue
+			}
+		}
 		if res.Origins == nil {
 			start(v)
 			continue

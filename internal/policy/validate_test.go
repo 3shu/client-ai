@@ -146,7 +146,7 @@ conventions:
 			want: []want{{"CFG-004", 2, 3, "models.yaml"}}},
 		{name: "conventions outside policy.yaml", scope: orgSec, src: "conventions:\n  naming:\n    rule: x\n",
 			want: []want{{"CFG-004", 1, 1, "policy.yaml"}}},
-		{name: "language in project", scope: project, src: "preferences:\n  language: es\n",
+		{name: "output format in project", scope: project, src: "preferences:\n  output_format: text\n",
 			want: []want{{"CFG-004", 2, 3, "perfil, tarea"}}},
 		{name: "preference written as policy", scope: project, src: "policy:\n  model: opus\n",
 			want: []want{{"CFG-004", 2, 3, "preferences.model"}}},
@@ -203,7 +203,7 @@ policy:
   permissions:
     execute: maybe
 preferences:
-  language: es
+  output_format: text
 `, want: []want{{"CFG-002", 4, 5, ""}, {"CFG-003", 6, 14, ""}, {"CFG-004", 8, 3, ""}}},
 	}
 	for _, tt := range tests {

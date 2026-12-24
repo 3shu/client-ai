@@ -25,11 +25,13 @@ func newRmpCmd(d Deps) *cobra.Command {
 		Long: i18n.T(`Removes projects/<id>.yaml and its copy in the database, also when the folder of the project no longer exists.
 
 The repository is not touched. The sessions, the tasks and the memory of the project stay in the
-database: they come back if you register a project with the same identifier in the same scope.`,
+database: they come back if you register a project with the same identifier in the same scope.
+The commands you approved are forgotten.`,
 			`Quita projects/<id>.yaml y su copia en la base de datos, también si la carpeta del proyecto ya no existe.
 
 El repositorio no se toca. Las sesiones, las tareas y la memoria del proyecto se quedan en la base
-de datos: vuelven si registras un proyecto con el mismo identificador en el mismo ámbito.`),
+de datos: vuelven si registras un proyecto con el mismo identificador en el mismo ámbito.
+Los comandos que aprobaste se olvidan.`),
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			return removeProject(cmd.Context(), d, cmd.OutOrStdout(), args[0])

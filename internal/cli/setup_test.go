@@ -73,9 +73,25 @@ func item(t *testing.T, paths core.Paths, scope, key string) any {
 	return v.Items[key].Data
 }
 
+// own is a value in the file of a project, or nil.
+func own(t *testing.T, id, key string) any {
+	t.Helper()
+	st, err := loadState(Deps{})
+	if err != nil || len(st.diags) != 0 {
+		t.Fatal(err, st.diags)
+	}
+	p, ok := st.registry.Get(id)
+	if !ok {
+		t.Fatalf("%s is not registered", id)
+	}
+	v := policy.NewValues(policy.LayerProject)
+	v.Add(p.File, p.Root)
+	return v.Items[key].Data
+}
+
 // everything are the answers of a first time, with a company.
 func everything(home string) []string {
-	return []string{"s", "", "s", "acme", "github.com/acme/*", filepath.Join(home, ".claude-work"), "1", "go node", "personal", "s"}
+	return []string{"s", "", "s", "acme", "github.com/acme/*", filepath.Join(home, ".claude-work"), "personal", "1", "go node", "s"}
 }
 
 func TestSetupFromNothing(t *testing.T) {
@@ -101,7 +117,10 @@ func TestSetupFromNothing(t *testing.T) {
 		"policy.network.allowed_hosts":            "proxy.golang.org sum.golang.org registry.npmjs.org",
 		"policy.workspace.additional_directories": strings.Join([]string{filepath.Join(home, "go", "pkg", "mod"), filepath.Join(home, "gocache"), "~/.npm"}, " "),
 	} {
-		got := item(t, paths, "personal", key)
+		if got := item(t, paths, "personal", key); got != nil {
+			t.Errorf("%s reached the profile: %v", key, got)
+		}
+		got := own(t, "my-app", key)
 		if l, ok := got.([]string); ok {
 			got = strings.Join(l, " ")
 		}
@@ -157,14 +176,17 @@ func TestSetupCorrectsAnswers(t *testing.T) {
 	personal, work := filepath.Join(home, ".claude"), filepath.Join(home, ".claude-work")
 	out, err := setUp(answers("", "relative", filepath.Join(home, "missing"), "~/.claude",
 		"y", "personal", "Bad Id", "acme", "https://github.com/acme", "github.com/acme/*", personal, work,
-		"maybe", "2", "other", "", "mars", "work", "acme", "y"))
+		"mars", "work", "acme", "y"))
 	if err != nil {
 		t.Fatalf("%v\n%s", err, out)
 	}
-	if got := item(t, paths, "personal", "policy.permissions.execute"); got != "ask" {
-		t.Errorf("execute = %v", got)
+	if got := own(t, "my-app", "preferences.language"); got != "en" {
+		t.Errorf("language = %v", got)
 	}
-	if got := item(t, paths, "acme", "preferences.language"); got != "en" {
+	if got := own(t, "my-app", "policy.permissions.execute"); got != nil {
+		t.Errorf("a repository of an organization has execute = %v", got)
+	}
+	if got := item(t, paths, "acme", "preferences.language"); got != nil {
 		t.Errorf("language of acme = %v", got)
 	}
 }
@@ -185,6 +207,9 @@ func TestSetupWithoutSandbox(t *testing.T) {
 	}
 	if got := item(t, paths, "personal", "policy.permissions.execute"); got != nil {
 		t.Errorf("execute = %v", got)
+	}
+	if got := own(t, "my-app", "policy.permissions.execute"); got != "ask" {
+		t.Errorf("execute of the repository = %v", got)
 	}
 }
 
@@ -241,10 +266,10 @@ func TestSetupRegistersTheRepository(t *testing.T) {
 		name, remote, id, scope string
 		answers                 []string
 	}{
-		{"personal", "git@github.com:me/x.git", "new", "personal", []string{"personal", "s"}},
-		{"by number", "", "new", "acme", []string{"2", "acme", "s"}},
-		{"of the company by its remote", "git@github.com:acme/x.git", "new", "acme", []string{"s"}},
-		{"name taken", "", "other", "personal", []string{"personal", "api", "other", "s"}},
+		{"personal", "git@github.com:me/x.git", "new", "personal", []string{"personal", "s", "1", "", "s"}},
+		{"by number", "", "new", "acme", []string{"2", "acme", "s", "s"}},
+		{"of the company by its remote", "git@github.com:acme/x.git", "new", "acme", []string{"s", "s"}},
+		{"name taken", "", "other", "personal", []string{"personal", "api", "other", "s", "1", "", "s"}},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			home, _ := startHome(t)
@@ -268,6 +293,59 @@ func TestSetupRegistersTheRepository(t *testing.T) {
 	}
 }
 
+// Each new repository chooses its language and what its commands can do. Nothing
+// comes from the profile or from another repository, nor changes them.
+func TestSetupKeepsRepositoriesApart(t *testing.T) {
+	home, paths := startHome(t)
+	t.Setenv("GOMODCACHE", filepath.Join(home, "go", "pkg", "mod"))
+	t.Setenv("GOCACHE", filepath.Join(home, "gocache"))
+	const profile = "schema_version: 1\npolicy:\n  permissions:\n    execute: allow\n  network:\n    allowed_hosts: [example.com]\npreferences:\n  language: es\n"
+	file := filepath.Join(paths.ProfilesDir(), "personal.yaml")
+	writeFile(t, file, profile)
+	for _, x := range []struct {
+		repo    string
+		answers []string
+	}{
+		{"one", []string{"personal", "s", "1", "node", "s"}},
+		{"two", []string{"personal", "n", "maybe", "2", "other", "go", "y"}},
+		{"three", []string{"work", "joml", "n", "ask", "", "y"}},
+		{"four", []string{"work", "acme", "s", "s"}},
+		{"five", []string{"work", "acme", "n", "y"}},
+	} {
+		t.Chdir(gitRepo(t, home, x.repo, ""))
+		if out, err := setUp(answers(x.answers...)); err != nil {
+			t.Fatalf("%s: %v\n%s", x.repo, err, out)
+		}
+	}
+	for repo, want := range map[string]string{
+		"mine":  "es allow [example.com]", // from before: it follows its profile
+		"one":   "es allow [registry.npmjs.org]",
+		"two":   "en ask [proxy.golang.org sum.golang.org]",
+		"three": "en ask []",
+		"four":  "es ask []",
+		"five":  "en ask []",
+	} {
+		st, err := loadState(Deps{})
+		if err != nil {
+			t.Fatal(err)
+		}
+		p, eff, diags, err := loadEffective(context.Background(), Deps{}, st, repo, "", nil, nil)
+		if err != nil || len(diags) != 0 {
+			t.Fatal(err, diags)
+		}
+		value := func(key string) any { r, _ := eff.Get(key); return r.Value }
+		if got := fmt.Sprint(value("preferences.language"), " ", value("policy.permissions.execute"), " ", value("policy.network.allowed_hosts")); got != want {
+			t.Errorf("%s = %s, want %s", p.ID, got, want)
+		}
+		if lang, _, _ := strings.Cut(want, " "); i18n.T("en", "es") != lang {
+			t.Errorf("%s does not speak %s", repo, lang)
+		}
+	}
+	if got := readFile(t, file); got != profile {
+		t.Errorf("the profile changed:\n%s", got)
+	}
+}
+
 // A repository that is not registered always asks personal or work, and the name
 // of the work, whatever was answered before. Only an organization has its own
 // Claude Code; any other name is a label of the personal one.
@@ -282,7 +360,11 @@ func TestSetupAsksTheNameOfTheWork(t *testing.T) {
 		{"five", "work", "personal", "work", ".claude"},
 	} {
 		t.Chdir(gitRepo(t, home, x.repo, ""))
-		out, err := setUp(answers("2", "two words", "personal", x.name, "s"))
+		lines := []string{"2", "two words", "personal", x.name, "s"}
+		if x.label != "" { // the organization decides about its commands
+			lines = append(lines, "1", "")
+		}
+		out, err := setUp(answers(append(lines, "s")...))
 		if err != nil {
 			t.Fatalf("%s: %v\n%s", x.repo, err, out)
 		}
@@ -315,7 +397,7 @@ func TestSetupAsksTheNameOfTheWork(t *testing.T) {
 func TestLabelOnlyChangesWhatIsShown(t *testing.T) {
 	home, paths := startHome(t)
 	t.Chdir(gitRepo(t, home, "new", ""))
-	if out, err := setUp(answers("work", "joml", "s")); err != nil {
+	if out, err := setUp(answers("work", "joml", "s", "1", "", "s")); err != nil {
 		t.Fatalf("%v\n%s", err, out)
 	}
 	var b bytes.Buffer
@@ -345,7 +427,7 @@ func TestSetupFromAWorktree(t *testing.T) {
 		t.Fatalf("%v: %s", err, out)
 	}
 	t.Chdir(tree)
-	if out, err := setUp(answers("personal", "s")); err != nil {
+	if out, err := setUp(answers("personal", "s", "1", "", "s")); err != nil {
 		t.Fatalf("%v\n%s", err, out)
 	}
 	if got := repoDir(t, paths, "new"); !platform.SamePath(got, main) {

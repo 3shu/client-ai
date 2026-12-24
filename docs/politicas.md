@@ -107,6 +107,7 @@ Se puede definir en las capas 2, 3, 4 y 5.
 | `workflow.required_steps` | Lista de pasos | Unión | `[verify]`, fijo |
 | `memory.share_between_projects` | Booleano | Gana `false` | `false` |
 
+- **Valores propios de cada repositorio.** En el ámbito personal, si el repositorio define `permissions.execute`, `workspace.additional_directories` o `network.allowed_hosts`, su valor sustituye al del perfil, también para ampliarlo: los repositorios no comparten autonomía ni cachés. El shell escribe las tres al registrar un repositorio, aunque estén vacías. Con una organización no cambia nada: gana lo más restrictivo.
 - `read` y `write` se refieren solo al workspace autorizado.
 - `workspace.additional_directories` abre carpetas a los comandos, para las cachés de herramientas (`~/go/pkg/mod`). Forman parte del workspace autorizado solo para ellos: las herramientas de archivos del agente siguen dentro del repositorio. Con `write: deny` quedan en solo lectura.
   - Cada una es una ruta absoluta o empieza por `~/`, sin comodines ni `..`. La intersección compara el texto, así que las capas deben escribirla igual.
@@ -126,7 +127,7 @@ Se puede definir en las capas 2, 3, 4 y 5.
 | `topology` (`auto` o `solo`) | 2, 4, 5 | Se limita a los agentes permitidos | `auto` |
 | `workflow` (solo `adaptive`) | 2, 4, 5 | Se añaden los pasos obligatorios | `adaptive` |
 | `tools` | 2, 4, 5 | Se quitan las no autorizadas | Vacía |
-| `language` (`en` o `es`) | 2, 5 | Ninguno | `en` |
+| `language` (`en` o `es`) | 2, 4, 5 | Ninguno | `en` |
 | `output_format` | 2, 5 | Ninguno | `markdown` |
 
 - **Modelo más cercano:** se ordenan `haiku`, `sonnet`, `opus`. Se toma el más alto permitido que no supere al pedido; si no hay, el más bajo permitido por encima.
@@ -184,7 +185,7 @@ Todos los archivos empiezan con `schema_version: 1`. Los campos opcionales se om
 
 ### `config.yaml`
 
-Solo guarda ajustes de la instalación. No admite `policy` ni `preferences`, y por eso no es una capa. `language` (`en` o `es`, por defecto `en`) es el idioma de `client-ai` fuera de un ámbito; dentro de uno rige `preferences.language` de su perfil, y si no lo define, inglés. `labels`, de versiones anteriores, se ignora: el nombre de un trabajo está en `project.label`.
+Solo guarda ajustes de la instalación. No admite `policy` ni `preferences`, y por eso no es una capa. `language` (`en` o `es`, por defecto `en`) es el idioma de `client-ai` fuera de un ámbito; dentro de uno rige `preferences.language` del repositorio, si no lo define la de su perfil, y si tampoco, inglés. `labels`, de versiones anteriores, se ignora: el nombre de un trabajo está en `project.label`.
 
 ```yaml
 schema_version: 1

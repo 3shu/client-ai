@@ -69,6 +69,10 @@ You can also just run `client-ai`, without arguments, inside a repository: it as
 
 For a repository that is not registered, it asks whether it is personal or work and, for work, its name. The name of a registered organization uses its own Claude Code instance; any other name uses the personal one and is only a label.
 
+Each new repository then chooses its own language and, if it uses the personal instance, whether its commands run without asking and which tool caches they can write. The answers are saved in `projects/<id>.yaml` and are not shared with other repositories. In an organization, its policy decides about the commands. `project add` does not ask: a repository registered that way follows the profile of its scope.
+
+When Claude asks to run a command, `y` approves it for good in that repository, also in later sessions, and `o` only once. Only the exact command is approved, and a command that seems to contain a secret is never remembered. `start` does not use these approvals.
+
 Without an organization, `client-ai init` is enough.
 
 `--work-config-dir` is the `CLAUDE_CONFIG_DIR` of the work instance; `claude auth status` shows it as `configDirectory`. If you open that instance with a shell alias, `client-ai` cannot see it: give the absolute path.
@@ -89,6 +93,7 @@ Without an organization, `client-ai init` is enough.
 | `config show [project]` | Shows the effective policy and where each value comes from |
 | `start` | Opens Claude Code with the repository's policy |
 | `memory add`, `search`, `consolidate`, `remove` | Manages the project's memory |
+| `permissions`, `permissions clear` | Shows or forgets the commands approved for good in the project |
 | `workflow list`, `verify`, `drop` | Manages the project's tasks |
 | `review <n>` | Reviews the change of a task in a separate, read-only session |
 
@@ -145,7 +150,7 @@ profiles/<id>.yaml       preferences and policy per scope
 organizations/<id>/      the organization's policy, security, models and workflows
 projects/<id>.yaml       registered projects (source of truth)
 skills/<scope>/          skills you add for each scope
-data/client-ai.db        SQLite: copy of projects, sessions, memory, tasks, reviews and audit log
+data/client-ai.db        SQLite: copy of projects, sessions, memory, tasks, reviews, approved commands and audit log
 ```
 
 The effective policy combines product, profile, organization, repository and task. The schema, the merge rules and the error codes are in [`docs/politicas.md`](docs/politicas.md) (in Spanish).

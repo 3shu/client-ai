@@ -58,7 +58,7 @@ La política no cambia: `deny` se deniega sin preguntar, y solo llega a la panta
 
 - La herramienta se pasa con `--permission-prompt-tool`. Escucha solo en `127.0.0.1`, en un puerto libre y con un token aleatorio por sesión, guardado en el archivo privado de la sesión, que el agente no puede leer.
 - `mcp__*` sigue denegado: Claude no ve la herramienta ni puede llamarla. La excepción aprobada se limita a cargar ese servidor.
-- Las respuestas son «sí» o «no», para esa vez. Si el shell se cierra o falla, no se aprueba nada.
+- Las respuestas son «sí» o «no». Desde el 24 de diciembre de 2026, el «sí» a un comando de terminal vale para siempre en ese repositorio y «una vez» lo aprueba solo entonces; lo demás se aprueba para esa vez. Si el shell se cierra o falla, no se aprueba nada.
 - La respuesta exige una tecla explícita; Enter no aprueba, y lo escrito antes de aparecer la pregunta no cuenta.
 - El comando se muestra entero y sin caracteres de control, para que no pueda disfrazarse.
 
@@ -76,6 +76,8 @@ Se detiene el proceso y el siguiente mensaje lo reanuda con `--resume` y la mism
 | Costo | Estimación de Claude Code; se muestra como tal |
 
 ### Configuración inicial
+
+> Cambiado el 24 de diciembre de 2026: cada repositorio nuevo elige su idioma, y los que usan la instancia personal, también su autonomía y sus herramientas. Se guarda en `projects/<id>.yaml`, no en el perfil. Lo que sigue describe la primera versión.
 
 Usa las funciones de `init` y `project add`, y no sobrescribe nada. Pregunta:
 

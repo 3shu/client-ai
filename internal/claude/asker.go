@@ -76,7 +76,7 @@ type answer struct {
 	Message      string          `json:"message,omitempty"`
 }
 
-// Allow approves the use of the tool, this time only. If there are questions
+// Allow approves the use of the tool, this time only; see Approval. If there are questions
 // it needs an answer for each one, in order; the options of a multiple one are
 // joined with ", ".
 func (r *Request) Allow(answers ...string) error {

@@ -1,6 +1,7 @@
 package policy
 
 import (
+	"fmt"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -491,5 +492,36 @@ func write(t *testing.T, file, content string) {
 	t.Helper()
 	if err := os.WriteFile(file, []byte(content), 0o600); err != nil {
 		t.Fatal(err)
+	}
+}
+
+// In the personal scope each repository has its own: the profile neither limits
+// it nor adds to it. An organization still limits all of its repositories.
+func TestValuesOfTheRepository(t *testing.T) {
+	const wide = "policy: {permissions: {execute: allow}, workspace: {additional_directories: [~/a]}, network: {allowed_hosts: [a.com]}}"
+	const none = "policy: {permissions: {execute: ask}, workspace: {additional_directories: []}, network: {allowed_hosts: []}}"
+	for _, tt := range []struct {
+		name   string
+		layers layers
+		want   string
+		codes  string
+	}{
+		{"narrower than the profile", layers{org: "-", profile: wide, project: none}, "ask [] []", ""},
+		{"wider than the profile", layers{org: "-", profile: none, project: wide}, "allow [~/a] [a.com]", ""},
+		{"without its own", layers{org: "-", profile: wide}, "allow [~/a] [a.com]", ""},
+		{"the organization says nothing", layers{org: "", profile: none, project: wide}, "ask [] []", "AVI-301,AVI-301,AVI-301"},
+		{"the task still restricts", layers{org: "-", project: wide, task: none}, "ask [] []", ""},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			eff, diags := Resolve(input(t, tt.layers))
+			var got []any
+			for _, key := range []string{"permissions.execute", "workspace.additional_directories", "network.allowed_hosts"} {
+				r, _ := eff.Get("policy." + key)
+				got = append(got, r.Value)
+			}
+			if s := strings.Trim(fmt.Sprint(got), "[]"); s != strings.Trim(tt.want, "[]") || codes(diags) != tt.codes {
+				t.Errorf("got %v, %s", got, codes(diags))
+			}
+		})
 	}
 }

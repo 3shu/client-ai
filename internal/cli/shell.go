@@ -54,8 +54,13 @@ func shellSession(ctx context.Context, d Deps, screen io.Reader, out, errOut io.
 	s.print(ctx, &notice, &notice)
 
 	c := claude.NewConversation(ctx, s.inst, s.root, claude.StreamArgs(s.settingsFile, s.mcpFile, s.model, s.plugin, claude.Agents(s.eff)))
+	asking, stopAsking := context.WithCancel(ctx)
+	defer stopAsking()
 	next, runErr := shell.Shell{Title: s.project.ID, Model: s.model, Notice: notice.String(), First: s.first,
-		Events: c.Events(), Requests: s.asker.Requests(), Send: c.Send, Interrupt: c.Interrupt,
+		Events: c.Events(), Requests: s.asks(asking), Send: c.Send, Interrupt: c.Interrupt,
+		Remember: func(command string) error {
+			return s.store.Approve(ctx, s.project.Scope(), s.project.ID, command, d.now())
+		},
 		Status: func() []shell.Row { return s.status(ctx) },
 		Tasks: func() (string, error) {
 			var list bytes.Buffer

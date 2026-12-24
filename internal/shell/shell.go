@@ -31,6 +31,8 @@ type Shell struct {
 	First    string // message that opens the conversation, or ""
 	Events   <-chan claude.Event
 	Requests <-chan *claude.Request
+	// Remember approves for good what claude.Request.Approval returns.
+	Remember func(string) error
 	// All of these may take long, and may still be running when Run returns.
 	Send      func(string) error
 	Interrupt func() error
@@ -581,7 +583,13 @@ func (m *model) answer(msg tea.KeyPressMsg) tea.Cmd {
 	switch {
 	case strings.EqualFold(k, "n"):
 		r.Deny()
-	case strings.EqualFold(k, yesKey()) && m.seen:
+	case (strings.EqualFold(k, yesKey()) || r.Approval() != "" && strings.EqualFold(k, onceKey())) && m.seen:
+		// Before the answer, so that the same command does not ask again meanwhile.
+		if c := r.Approval(); c != "" && strings.EqualFold(k, yesKey()) {
+			if err := m.Remember(c); err != nil {
+				m.add(entry{kind: problem, text: err.Error()})
+			}
+		}
 		if err := r.Allow(); err != nil {
 			r.Deny()
 			m.add(entry{kind: problem, text: err.Error()})
@@ -593,6 +601,9 @@ func (m *model) answer(msg tea.KeyPressMsg) tea.Cmd {
 }
 
 func yesKey() string { return i18n.T("y", "s") }
+
+// onceKey approves a command without remembering it.
+func onceKey() string { return i18n.T("o", "u") }
 
 // layout gives each part its size and its text.
 func (m *model) layout() {
@@ -671,6 +682,8 @@ func (m *model) requestLines() (title, hint string) {
 		hint = i18n.T("Enter answers · ↑↓ scroll", "Enter responde · ↑↓ mueve el texto")
 	case !m.seen:
 		hint = i18n.T("[n] no · ↓ read it all to approve", "[n] no · ↓ lee todo para aprobar")
+	case r.Approval() != "":
+		hint = i18n.T("[y] yes, always  [o] once  [n] no", "[s] sí, siempre  [u] una vez  [n] no")
 	default:
 		hint = i18n.T("[y] yes  [n] no", "[s] sí  [n] no")
 	}

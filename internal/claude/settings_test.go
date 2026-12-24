@@ -125,7 +125,7 @@ func TestTranslateFixedRules(t *testing.T) {
 			if !has(s.Permissions.Deny, "Read(**/.env)", "Read(~/.ssh/**)", "Read(//home/me/.client-ai/**)", "Edit(//home/me/.client-ai/**)",
 				"Read(//home/me/.claude-work/**)", "mcp__*", "ListAgents",
 				"Bash(client-ai memory)", "Bash(client-ai memory *)", "PowerShell(client-ai.exe memory *)",
-				"Bash(client-ai workflow)", "Bash(client-ai workflow *)", "PowerShell(client-ai.exe workflow *)") {
+				"Bash(client-ai permissions *)", "Bash(client-ai workflow)", "Bash(client-ai workflow *)", "PowerShell(client-ai.exe workflow *)") {
 				t.Errorf("deny = %v", s.Permissions.Deny)
 			}
 		}
