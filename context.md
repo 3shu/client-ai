@@ -129,7 +129,8 @@ Puntos técnicos:
 - `client-ai` usa inglés por defecto y pregunta al empezar si se quiere en español, por ámbito: el personal puede usar un idioma distinto al de SDC. En español cambian su interfaz y la conversación; código, comentarios, documentación y todo lo que se escribe en el repositorio va siempre en inglés.
 - Al abrir el shell se añade `preferences.language` a un perfil existente si le falta, sin cambiar nada más (24 de diciembre de 2026).
 - La autonomía de los comandos y las cachés de Go y Node se eligen una vez, al crear el perfil personal, y valen para todos los repositorios personales. Los avisos `AVI-305` se aceptan cada vez que se abre el shell (24 de diciembre de 2026).
-- El shell llama «work» al ámbito de la empresa, y cada persona puede cambiar ese nombre; se guarda en `labels` de `config.yaml` y solo afecta a lo que se muestra (24 de diciembre de 2026).
+- Un repositorio sin registrar pregunta siempre `personal` o `work` y, si es `work`, siempre el nombre, aunque se repita. Solo `sdc` usa la instancia de `claude-sdc`; cualquier otro nombre (`joml`, `work`…) usa la instancia personal y se distingue por una etiqueta del repositorio. Sustituye al nombre único que se guardaba en `labels` (24 de diciembre de 2026).
+- `client-ai rmp <id>` quita un proyecto de client-ai sin tocar su repositorio (24 de diciembre de 2026).
 - Lo usarán Mario y quizá unas cuatro personas del equipo de SDC.
 
 ## Propuestas sin confirmar

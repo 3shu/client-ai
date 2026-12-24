@@ -24,7 +24,10 @@ type Project struct {
 	ID   string
 	Path string // absolute, with ~ expanded
 	// Organization is the organization id; empty means personal.
-	Organization  string
+	Organization string
+	// Label is the name of the work a repository of the personal scope is for.
+	// It is only shown: the instance, the policy and the profile are the personal ones.
+	Label         string
 	RepositoryURL string // as written
 	Remote        string // RepositoryURL normalized; empty if absent
 	Artifacts     string // repository, local or empty: not asked yet
@@ -53,7 +56,7 @@ func (p Project) Scope() string {
 
 var (
 	topKeys     = []string{"schema_version", "project", "policy", "preferences", "conventions"}
-	projectKeys = []string{"id", "path", "organization", "repository_url", "artifacts",
+	projectKeys = []string{"id", "path", "organization", "label", "repository_url", "artifacts",
 		"type", "language", "database", "default_branch", "risk", "depends_on", "test_command"}
 	artifactValues = []string{ArtifactsRepository, ArtifactsLocal}
 	riskValues     = []string{"low", "medium", "high"}
@@ -294,6 +297,7 @@ func (l *fileLoader) project(p *Project, n *yaml.Node) bool {
 		return false
 	}
 	ok := true
+	var labelNode *yaml.Node
 	seen := map[string]bool{}
 	text := func(full string, v *yaml.Node, dst *string) {
 		if !isText(v) {
@@ -352,6 +356,9 @@ func (l *fileLoader) project(p *Project, n *yaml.Node) bool {
 			default:
 				p.Organization = v.Value
 			}
+		case "label":
+			text(full, v, &p.Label)
+			labelNode = v
 		case "repository_url":
 			if !isText(v) {
 				l.add(core.CodeInvalidValue, v, i18n.T("project.repository_url must be a text.", "project.repository_url debe ser un texto."), i18n.T("For example, git@github.com:acme/my-app.git.", "Por ejemplo, git@github.com:acme/my-app.git."))
@@ -396,6 +403,12 @@ func (l *fileLoader) project(p *Project, n *yaml.Node) bool {
 			l.unknown(k, full, projectKeys)
 		}
 	}
+	if p.Label != "" {
+		if err := l.checkLabel(*p); err != nil {
+			l.add(core.CodeInvalidValue, labelNode, i18n.T("Invalid value in ", "Valor no admitido en ")+"project.label.", err.Error())
+			p.Label = ""
+		}
+	}
 	for _, f := range []string{"id", "path", "organization"} {
 		if !seen[f] {
 			hint := map[string]string{
@@ -409,6 +422,19 @@ func (l *fileLoader) project(p *Project, n *yaml.Node) bool {
 		}
 	}
 	return ok
+}
+
+// checkLabel keeps a name from hiding which instance the project uses.
+func (l *fileLoader) checkLabel(p Project) error {
+	if p.Organization != "" {
+		return errors.New(i18n.T("The project already shows the name of its organization; remove the key.", "El proyecto ya muestra el nombre de su organización; quita la clave."))
+	}
+	for _, id := range l.orgIDs {
+		if strings.EqualFold(id, p.Label) {
+			return fmt.Errorf(i18n.T("%s is an organization and this project is personal; use another name.", "%s es una organización y este proyecto es personal; usa otro nombre."), id)
+		}
+	}
+	return core.ValidateLabel(p.Label)
 }
 
 func (l *fileLoader) path(p *Project, v *yaml.Node) bool {
@@ -425,7 +451,8 @@ func (l *fileLoader) path(p *Project, v *yaml.Node) bool {
 	info, err := os.Stat(abs)
 	switch {
 	case errors.Is(err, fs.ErrNotExist):
-		l.add(core.CodeInvalidValue, v, i18n.T("project.path does not exist: ", "project.path no existe: ")+abs, i18n.T("Correct the path if you moved the repository.", "Corrige la ruta si moviste el repositorio."))
+		l.add(core.CodeInvalidValue, v, i18n.T("project.path does not exist: ", "project.path no existe: ")+abs, i18n.T("Correct the path if you moved the repository, or remove the project with client-ai rmp "+l.id+".",
+			"Corrige la ruta si moviste el repositorio, o quita el proyecto con client-ai rmp "+l.id+"."))
 		return false
 	case err != nil:
 		l.add(core.CodeInvalidValue, v, i18n.T("project.path cannot be checked: ", "No se puede comprobar project.path: ")+err.Error(), i18n.T("Check the permissions of the path.", "Revisa los permisos de la ruta."))
@@ -452,6 +479,7 @@ type NewProject struct {
 	ID            string
 	Path          string // absolute
 	Organization  string // empty means personal
+	Label         string // optional, only if personal
 	RepositoryURL string // optional; credentials are stripped before writing
 }
 
@@ -459,6 +487,7 @@ type fileProject struct {
 	ID            string  `yaml:"id"`
 	Path          string  `yaml:"path"`
 	Organization  *string `yaml:"organization"`
+	Label         string  `yaml:"label,omitempty"`
 	RepositoryURL string  `yaml:"repository_url,omitempty"`
 }
 
@@ -519,7 +548,7 @@ func (r *Registry) Add(np NewProject) (Project, error) {
 	var buf strings.Builder
 	enc := yaml.NewEncoder(&buf)
 	enc.SetIndent(2)
-	doc := fileDoc{SchemaVersion: core.SchemaVersion, Project: fileProject{ID: np.ID, Path: filepath.Clean(np.Path), Organization: org, RepositoryURL: url}}
+	doc := fileDoc{SchemaVersion: core.SchemaVersion, Project: fileProject{ID: np.ID, Path: filepath.Clean(np.Path), Organization: org, Label: np.Label, RepositoryURL: url}}
 	if err := enc.Encode(doc); err != nil {
 		return Project{}, fmt.Errorf(i18n.T("%s could not be generated: %w", "no se pudo generar %s: %w"), file, err)
 	}

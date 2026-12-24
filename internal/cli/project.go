@@ -33,6 +33,7 @@ type addOptions struct {
 	org      string
 	personal bool
 	id       string
+	label    string
 }
 
 func newProjectAddCmd(d Deps) *cobra.Command {
@@ -148,7 +149,7 @@ func runProjectAdd(ctx context.Context, d Deps, out io.Writer, arg string, o add
 				"no se pudo deducir un identificador de %s; indícalo con --id, por ejemplo --id my-app"), filepath.Base(top))
 		}
 	}
-	p, err := st.registry.Add(project.NewProject{ID: id, Path: top, Organization: o.org, RepositoryURL: raw})
+	p, err := st.registry.Add(project.NewProject{ID: id, Path: top, Organization: o.org, Label: o.label, RepositoryURL: raw})
 	if err != nil {
 		return err
 	}
@@ -156,7 +157,7 @@ func runProjectAdd(ctx context.Context, d Deps, out io.Writer, arg string, o add
 		os.Remove(p.File)
 		return fmt.Errorf(i18n.T("%w\nThe project was not registered; %s was not created", "%w\nNo se registró el proyecto; %s no se creó"), err, st.display(p.File))
 	}
-	fmt.Fprintf(out, i18n.T("Registered %s (%s): %s\n", "Registrado %s (%s): %s\n"), p.ID, p.Scope(), st.display(p.Path))
+	fmt.Fprintf(out, i18n.T("Registered %s (%s): %s\n", "Registrado %s (%s): %s\n"), p.ID, scopeLabel(p.Scope(), p.Label), st.display(p.Path))
 	fmt.Fprintf(out, i18n.T("File       %s\n", "Archivo    %s\n"), st.display(p.File))
 	if p.Remote != "" {
 		fmt.Fprintf(out, "Remote     %s\n", p.Remote)
@@ -215,11 +216,14 @@ func newProjectListCmd(d Deps) *cobra.Command {
 				w := tabwriter.NewWriter(out, 0, 0, 2, ' ', 0)
 				fmt.Fprintln(w, i18n.T("ID\tSCOPE\tPATH", "ID\tÁMBITO\tRUTA"))
 				for _, p := range projects {
-					fmt.Fprintf(w, "%s\t%s\t%s\n", p.ID, p.Scope(), st.display(p.Path))
+					fmt.Fprintf(w, "%s\t%s\t%s\n", p.ID, scopeLabel(p.Scope(), p.Label), st.display(p.Path))
 				}
 				w.Flush()
 			}
 			warnDiagnostics(cmd.ErrOrStderr(), st.diags)
+			if left := leftovers(cmd.Context(), st); len(left) > 0 {
+				fmt.Fprintf(cmd.ErrOrStderr(), i18n.T("Not usable: %s. To remove one: client-ai rmp <id>\n", "No se pueden usar: %s. Para quitar uno: client-ai rmp <id>\n"), strings.Join(left, ", "))
+			}
 			return nil
 		},
 	}
@@ -248,6 +252,7 @@ func newProjectInfoCmd(d Deps) *cobra.Command {
 			}
 			row("ID", p.ID)
 			row(i18n.T("Scope", "Ámbito"), p.Scope())
+			row(i18n.T("Name", "Nombre"), p.Label)
 			row(i18n.T("Path", "Ruta"), st.display(p.Path))
 			row("Remote", p.Remote)
 			if cfg, _ := core.LoadConfig(st.paths.ConfigFile()); cfg != nil {

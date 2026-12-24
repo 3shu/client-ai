@@ -31,7 +31,6 @@ func startHome(t *testing.T) (string, core.Paths) {
 	}
 	setLanguage(t, paths, "acme", "es")
 	setLanguage(t, paths, "personal", "es")
-	appendFile(t, paths.ConfigFile(), acmeLabel)
 	return home, paths
 }
 

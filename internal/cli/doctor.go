@@ -288,8 +288,8 @@ func checkCopy(ctx context.Context, st *state, s *storage.Store) []check {
 	}
 	for _, p := range stored {
 		if !seen[p.ID] {
-			diffs = append(diffs, fmt.Sprintf(i18n.T("project %s is in the database but not in projects/ (or its YAML has errors)",
-				"el proyecto %s está en la base pero no en projects/ (o su YAML tiene errores)"), p.ID))
+			diffs = append(diffs, fmt.Sprintf(i18n.T("project %[1]s is in the database but not in projects/ (or its YAML has errors); to remove it: client-ai rmp %[1]s",
+				"el proyecto %[1]s está en la base pero no en projects/ (o su YAML tiene errores); para quitarlo: client-ai rmp %[1]s"), p.ID))
 		}
 	}
 	orgSeen := map[string]bool{}

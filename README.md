@@ -67,6 +67,8 @@ client-ai start
 
 You can also just run `client-ai`, without arguments, inside a repository: it asks for whatever is left to configure or register and opens its own shell, with Claude Code underneath. If the input or the output is not a terminal, it shows the help.
 
+For a repository that is not registered, it asks whether it is personal or work and, for work, its name. The name of a registered organization uses its own Claude Code instance; any other name uses the personal one and is only a label.
+
 Without an organization, `client-ai init` is enough.
 
 `--work-config-dir` is the `CLAUDE_CONFIG_DIR` of the work instance; `claude auth status` shows it as `configDirectory`. If you open that instance with a shell alias, `client-ai` cannot see it: give the absolute path.
@@ -82,6 +84,7 @@ Without an organization, `client-ai init` is enough.
 | `doctor` | Checks the system, the configuration and the instances. Read-only |
 | `project add <path> (--org <id> \| --personal)` | Registers a repository |
 | `project list`, `project info <id>` | Shows the registered projects |
+| `rmp <id>` | Removes a project from `client-ai`, not its repository |
 | `config validate` | Checks every file and shows every problem |
 | `config show [project]` | Shows the effective policy and where each value comes from |
 | `start` | Opens Claude Code with the repository's policy |

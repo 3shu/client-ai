@@ -14,23 +14,9 @@ import (
 
 	"github.com/3shu/client-ai/internal/core"
 	"github.com/3shu/client-ai/internal/i18n"
-	"github.com/3shu/client-ai/internal/organization"
 	"github.com/3shu/client-ai/internal/platform"
 	"github.com/3shu/client-ai/internal/policy"
 )
-
-// acmeLabel is the name that the panel shows, already chosen.
-const acmeLabel = "labels:\n  acme: office\n"
-
-// unlabeled goes back to before the name was chosen.
-func unlabeled(t *testing.T, paths core.Paths) {
-	t.Helper()
-	data, err := os.ReadFile(paths.ConfigFile())
-	if err != nil {
-		t.Fatal(err)
-	}
-	writeFile(t, paths.ConfigFile(), strings.Replace(string(data), acmeLabel, "", 1))
-}
 
 func answers(lines ...string) Deps {
 	d := terminal("")
@@ -171,7 +157,7 @@ func TestSetupCorrectsAnswers(t *testing.T) {
 	personal, work := filepath.Join(home, ".claude"), filepath.Join(home, ".claude-work")
 	out, err := setUp(answers("", "relative", filepath.Join(home, "missing"), "~/.claude",
 		"y", "personal", "Bad Id", "acme", "https://github.com/acme", "github.com/acme/*", personal, work,
-		"maybe", "2", "other", "", "mars", "acme", "", "y"))
+		"maybe", "2", "other", "", "mars", "work", "acme", "y"))
 	if err != nil {
 		t.Fatalf("%v\n%s", err, out)
 	}
@@ -256,7 +242,7 @@ func TestSetupRegistersTheRepository(t *testing.T) {
 		answers                 []string
 	}{
 		{"personal", "git@github.com:me/x.git", "new", "personal", []string{"personal", "s"}},
-		{"by number", "", "new", "acme", []string{"2", "s"}},
+		{"by number", "", "new", "acme", []string{"2", "acme", "s"}},
 		{"of the company by its remote", "git@github.com:acme/x.git", "new", "acme", []string{"s"}},
 		{"name taken", "", "other", "personal", []string{"personal", "api", "other", "s"}},
 	} {
@@ -282,76 +268,55 @@ func TestSetupRegistersTheRepository(t *testing.T) {
 	}
 }
 
-// The person chooses between personal and work; the identifier of the company
-// only appears if there are several to tell apart.
-func TestSetupCallsTheCompanyWork(t *testing.T) {
-	for _, tt := range []struct {
-		name, lang, answer, want string
-		second                   bool
-	}{
-		{"English", "en", "work", "  2. work\n", false},
-		{"Spanish", "es", "trabajo", "  2. trabajo\n", false},
-		{"several", "en", "work (acme)", "  2. work (acme)\n  3. work (other)\n", true},
+// A repository that is not registered always asks personal or work, and the name
+// of the work, whatever was answered before. Only an organization has its own
+// Claude Code; any other name is a label of the personal one.
+func TestSetupAsksTheNameOfTheWork(t *testing.T) {
+	home, paths := startHome(t)
+	appendFile(t, paths.ConfigFile(), "labels:\n  acme: office\n") // of an older version
+	for _, x := range []struct{ repo, name, scope, label, dir string }{
+		{"one", "acme", "acme", "", ".claude-work"},
+		{"two", "ACME", "acme", "", ".claude-work"},
+		{"three", "joml", "personal", "joml", ".claude"},
+		{"four", "joml", "personal", "joml", ".claude"},
+		{"five", "work", "personal", "work", ".claude"},
 	} {
-		t.Run(tt.name, func(t *testing.T) {
-			home, paths := startHome(t)
-			setLanguage(t, paths, "acme", "")
-			unlabeled(t, paths)
-			if tt.second {
-				if _, err := organization.Create(paths, "other", "", []string{"github.com/other/*"}); err != nil {
-					t.Fatal(err)
-				}
+		t.Chdir(gitRepo(t, home, x.repo, ""))
+		out, err := setUp(answers("2", "two words", "personal", x.name, "s"))
+		if err != nil {
+			t.Fatalf("%s: %v\n%s", x.repo, err, out)
+		}
+		shown := x.label
+		if shown == "" {
+			shown = x.scope
+		}
+		for _, want := range []string{"  1. personal\n  2. trabajo\nNúmero", "trabajo · " + shown + " usa el Claude Code de " + filepath.Join("~", x.dir) + "\n"} {
+			if !strings.Contains(out, want) {
+				t.Errorf("%s: %q is missing:\n%s", x.repo, want, out)
 			}
-			t.Chdir(gitRepo(t, home, "new", ""))
-			i18n.Set(tt.lang)
-			t.Cleanup(func() { i18n.Set(i18n.English) })
-			out, err := setUp(answers(tt.answer, "", "s", "s"))
-			if err != nil {
-				t.Fatalf("%v\n%s", err, out)
-			}
-			asked, _, _ := strings.Cut(out, "Registrado")
-			if !strings.Contains(asked, tt.want) || !strings.Contains(asked, " · Use client-ai") {
-				t.Errorf("output:\n%s", asked)
-			}
-			if !tt.second && strings.Contains(asked, "acme") {
-				t.Errorf("it names the company:\n%s", asked)
-			}
-			st, err := loadState(Deps{})
-			if err != nil {
-				t.Fatal(err)
-			}
-			if p, _ := st.registry.Get("new"); p.Scope() != "acme" {
-				t.Errorf("scope = %q", p.Scope())
-			}
-		})
+		}
+		if strings.Contains(out, "office") {
+			t.Errorf("%s: the old name is still there:\n%s", x.repo, out)
+		}
+		st, err := loadState(Deps{})
+		if err != nil || len(st.diags) != 0 {
+			t.Fatal(err, st.diags)
+		}
+		if p, _ := st.registry.Get(x.repo); p.Scope() != x.scope || p.Label != x.label {
+			t.Errorf("%s: %s, %q", x.repo, p.Scope(), p.Label)
+		}
+		if out, err := setUp(answers()); err != nil || out != "" {
+			t.Errorf("%s: asked again: %v\n%s", x.repo, err, out)
+		}
 	}
 }
 
-// The name for work is asked once per company, only changes what is shown and
-// leaves the rest of config.yaml as it was.
-func TestSetupLabel(t *testing.T) {
-	_, paths := startHome(t)
-	unlabeled(t, paths)
-	appendFile(t, paths.ConfigFile(), "# mine\n")
-	before, _ := os.ReadFile(paths.ConfigFile())
-	t.Chdir(repoDir(t, paths, "api")) // registered before the name existed
-
-	long := strings.Repeat("x", 21)
-	if _, err := setUp(answers("two words", "a/b", "\x1b[2K", "Personal", long)); !errors.Is(err, errCancelled) {
-		t.Errorf("invalid names: %v", err)
-	}
-	if now, _ := os.ReadFile(paths.ConfigFile()); string(now) != string(before) {
-		t.Errorf("written:\n%s", now)
-	}
-	out, err := setUp(answers("Compañía-2"))
-	if err != nil || !strings.Contains(out, "[work]") && !strings.Contains(out, "[trabajo]") {
+// The panel shows the label, and the session is a personal one in all the rest.
+func TestLabelOnlyChangesWhatIsShown(t *testing.T) {
+	home, paths := startHome(t)
+	t.Chdir(gitRepo(t, home, "new", ""))
+	if out, err := setUp(answers("work", "joml", "s")); err != nil {
 		t.Fatalf("%v\n%s", err, out)
-	}
-	if now, _ := os.ReadFile(paths.ConfigFile()); string(now) != string(before)+"labels:\n  acme: Compañía-2\n" {
-		t.Errorf("config:\n%s", now)
-	}
-	if out, err := setUp(answers()); err != nil || out != "" {
-		t.Errorf("asked again: %v\n%s", err, out)
 	}
 	var b bytes.Buffer
 	s, err := prepareSession(context.Background(), terminal(""), &b, &b, startOptions{shell: true})
@@ -359,28 +324,14 @@ func TestSetupLabel(t *testing.T) {
 		t.Fatalf("%v\n%s", err, b.String())
 	}
 	defer s.close()
-	if got := fmt.Sprint(s.status(context.Background())); !strings.Contains(got, "Compañía-2") || strings.Contains(got, "acme") {
+	if got := fmt.Sprint(s.status(context.Background())); !strings.Contains(got, "trabajo · joml") {
 		t.Errorf("panel = %s", got)
 	}
-	if got := query(t, paths, "SELECT scope FROM sessions"); got != "acme" {
-		t.Errorf("recorded scope = %s", got)
+	if s.inst.ConfigDir != filepath.Join(home, ".claude") {
+		t.Errorf("instance = %+v", s.inst)
 	}
-}
-
-// Enter keeps the proposed name, in the language of config.yaml, and a second company needs another name.
-func TestSetupLabelDefaultAndTaken(t *testing.T) {
-	home, paths := startHome(t)
-	if _, err := organization.Create(paths, "other", "", []string{"github.com/other/*"}); err != nil {
-		t.Fatal(err)
-	}
-	setLanguage(t, paths, "other", "en")
-	t.Chdir(gitRepo(t, home, "new", "git@github.com:other/new.git"))
-	if out, err := setUp(answers("OFFICE", "", "s")); err != nil {
-		t.Fatalf("%v\n%s", err, out)
-	}
-	cfg, diags := core.LoadConfig(paths.ConfigFile())
-	if diags.HasErrors() || cfg.Labels["other"] != "trabajo" || cfg.Labels["acme"] != "office" {
-		t.Errorf("labels = %v, %v", cfg.Labels, diags)
+	if got := query(t, paths, "SELECT scope || ' ' || instance FROM sessions"); got != "personal personal" {
+		t.Errorf("recorded = %s", got)
 	}
 }
 

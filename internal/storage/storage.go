@@ -213,6 +213,29 @@ func (s *Store) UpsertProject(ctx context.Context, p Project) error {
 	return nil
 }
 
+// DeleteProject removes the copy of a project and of its dependencies. Its
+// sessions, tasks and memory stay. A project that is not stored is no error.
+func (s *Store) DeleteProject(ctx context.Context, id string) error {
+	fail := func(err error) error {
+		return fmt.Errorf(i18n.T("project %s could not be removed from %s: %w", "no se pudo quitar el proyecto %s de %s: %w"), id, s.path, err)
+	}
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return fail(err)
+	}
+	defer tx.Rollback()
+	if _, err := tx.ExecContext(ctx, `DELETE FROM project_dependencies WHERE project_id = ? OR depends_on = ?`, id, id); err != nil {
+		return fail(err)
+	}
+	if _, err := tx.ExecContext(ctx, `DELETE FROM projects WHERE id = ?`, id); err != nil {
+		return fail(err)
+	}
+	if err := tx.Commit(); err != nil {
+		return fail(err)
+	}
+	return nil
+}
+
 func validateProject(p Project) error {
 	if err := core.ValidateID(p.ID); err != nil {
 		return err

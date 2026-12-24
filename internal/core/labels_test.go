@@ -3,32 +3,25 @@ package core
 import (
 	"os"
 	"path/filepath"
-	"strings"
 	"testing"
 )
 
-func TestConfigLabels(t *testing.T) {
+// Older versions wrote labels in config.yaml: the file still opens.
+func TestConfigIgnoresLabels(t *testing.T) {
 	dir := t.TempDir()
 	exe, _ := os.Executable()
 	base := "schema_version: 1\nclaude:\n  instances:\n    personal:\n      executable: '" + exe + "'\n      config_dir: '" + dir + "'\n  scopes:\n    personal: personal\n"
-	for _, tt := range []struct{ name, labels, want string }{
-		{"valid", "labels:\n  acme: Office-1\n", ""},
-		{"quoted number", "labels:\n  acme: '12'\n", ""},
-		{"space", "labels:\n  acme: my office\n", "CFG-003"},
-		{"number", "labels:\n  acme: 12\n", "CFG-003"},
-		{"passes as personal", "labels:\n  acme: personal\n", "CFG-003"},
-		{"renames personal", "labels:\n  personal: mine\n", "CFG-003"},
-		{"not a mapping", "labels: office\n", "CFG-003"},
-	} {
-		t.Run(tt.name, func(t *testing.T) {
-			c, diags := LoadConfig(writeFile(t, "config.yaml", base+tt.labels))
-			if got := diags.Error(); (tt.want == "") != !diags.HasErrors() || !strings.Contains(got, tt.want) {
-				t.Errorf("diags = %s", got)
-			}
-			if tt.want == "" && c.Labels["acme"] == "" {
-				t.Errorf("labels = %v", c.Labels)
-			}
-		})
+	if _, diags := LoadConfig(writeFile(t, "config.yaml", base+"labels:\n  acme: office\n")); len(diags) != 0 {
+		t.Errorf("diags = %v", diags)
+	}
+}
+
+func TestValidateLabel(t *testing.T) {
+	for label, ok := range map[string]bool{"Office-1": true, "Compañía": true, "": false, "two words": false, "a/b": false, "\x1b[2K": false,
+		"Personal": false, "abcdefghijklmnopqrstu": false} {
+		if err := ValidateLabel(label); (err == nil) != ok {
+			t.Errorf("%q: %v", label, err)
+		}
 	}
 }
 

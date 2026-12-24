@@ -183,13 +183,11 @@ Todos los archivos empiezan con `schema_version: 1`. Los campos opcionales se om
 
 ### `config.yaml`
 
-Solo guarda ajustes de la instalación. No admite `policy` ni `preferences`, y por eso no es una capa. `language` (`en` o `es`, por defecto `en`) es el idioma de `client-ai` fuera de un ámbito; dentro de uno rige `preferences.language` de su perfil, y si no lo define, inglés. `labels` da a cada organización el nombre que muestra el shell en esta computadora: letras, números y guiones, hasta 20 caracteres, y no puede ser `personal`. Solo cambia lo que se muestra; los comandos y los registros usan el identificador.
+Solo guarda ajustes de la instalación. No admite `policy` ni `preferences`, y por eso no es una capa. `language` (`en` o `es`, por defecto `en`) es el idioma de `client-ai` fuera de un ámbito; dentro de uno rige `preferences.language` de su perfil, y si no lo define, inglés. `labels`, de versiones anteriores, se ignora: el nombre de un trabajo está en `project.label`.
 
 ```yaml
 schema_version: 1
 language: es
-labels:
-  acme: oficina
 logs:
   retention_days: 90
 ```
@@ -369,6 +367,7 @@ preferences:
 | `project.path` | Sí | Ruta existente; única entre los proyectos |
 | `project.organization` | Sí | Identificador existente o `null` |
 | `project.repository_url` | No | Se contrasta con el remote |
+| `project.label` | No | Nombre del trabajo de un repositorio con `organization: null`: letras, números y guiones, hasta 20 caracteres. No puede ser `personal` ni el identificador de una organización. Solo cambia lo que se muestra: la instancia, el perfil y la política son los personales |
 | `project.artifacts` | No | `repository`: los documentos de las tareas se versionan. `local`: quedan en el repositorio sin versionar, con `/.client-ai/` en el `.gitignore`. Si falta, `start` lo pregunta con la primera tarea |
 | `organization.id` | Sí | Igual al nombre de la carpeta; `personal` está reservado |
 | `organization.remotes` | Sí | Al menos un patrón |
