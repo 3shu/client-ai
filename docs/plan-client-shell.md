@@ -1,6 +1,6 @@
 # Plan del shell propio (client-shell)
 
-Aprobado por Mario el 23 de diciembre de 2026, con todas sus decisiones. Se hace en la rama `client-shell`, entre las semanas 8 y 9.
+Aprobado por Mario el 23 de diciembre de 2026, con todas sus decisiones. Se hizo en la rama `client-shell`, entre las semanas 8 y 9. Cerrado el 24 de diciembre de 2026, con comprobaciones pendientes en la instancia de trabajo (sección «Cierre»).
 
 ## Contexto
 
@@ -176,7 +176,7 @@ Cada tarea empieza por sus pruebas y termina con `gofmt -l .`, `go vet ./...` y 
 | 9 | `client-ai` sin argumentos abre el shell | Con y sin terminal | Sí |
 | 10 | Recorrido completo con el modelo simulado | Dos ámbitos; instancias intactas; ningún dato pasa de uno a otro | Sí |
 | 11 | Traducir los comandos actuales, un paquete por vez | La salida en español no cambia; en inglés no queda texto en español | Sí |
-| 12 | Cierre | CI en verde en los tres y sesiones reales en ambas instancias, incluida la prueba de la semana 8 que falta en la de trabajo | |
+| 12 | Cierre | CI en verde en los tres y sesiones reales en ambas instancias, incluida la prueba de la semana 8 que falta en la de trabajo | Sí, con pendientes: ver «Cierre» |
 
 Desde la tarea 9 se abre con `client-ai`; el comando provisional `client-ai shell` ya no existe. Los textos nuevos nacen en los dos idiomas; la tarea 11 solo trata los que ya existen.
 
@@ -195,6 +195,24 @@ Dos fallos encontrados y corregidos, cada uno con su prueba:
 - **Al cerrar la ventana de la terminal** quedaban los archivos privados de la sesión, con el token de permisos, y la sesión sin cerrar en la auditoría.
 
 Límites: solo se cierran los repositorios registrados. Un comando todavía puede leer uno sin registrar, un worktree situado en otra carpeta o un repositorio del otro ámbito que contenga al actual.
+
+## Cierre (24 de diciembre de 2026)
+
+Mario pidió cerrar el shell con la prueba de la instancia de trabajo incompleta. Lo que sigue sale de la CI y del registro de sesiones de `client-ai`.
+
+- **CI:** el commit `d99bcfb` pasó en verde en macOS, Linux y Windows, con las seis compilaciones. El anterior, `877eba2`, falló en Windows por una prueba que dependía de la velocidad del equipo; se corrigió la prueba, no el shell.
+- **Sesiones reales en la instancia personal:** cuatro terminadas con código 0, con su inicio y su cierre en la auditoría. En dos se envió una solicitud, y `client-ai` la clasificó.
+- **Sesiones reales en la instancia de trabajo:** dos terminadas con código 0, con su inicio y su cierre en la auditoría. Usaron la instancia `work`, pero no se envió ninguna solicitud: solo comprueban que se abre y se cierra.
+- **Encontrado al usarlo:** un repositorio sin configurar ofrecía el nombre de trabajo guardado antes, y no había una forma fácil de quitar proyectos. Se corrigió con el nombre por repositorio y `client-ai rmp <id>`.
+
+**Sin comprobar en una sesión real:**
+
+- En la instancia de trabajo: conversar, responder permisos, interrumpir y todo el flujo de tareas, que ya faltaba en la semana 8. Está probado solo con el modelo simulado.
+- En la personal, el registro no permite saber si se probaron los permisos y la interrupción. No se crearon tareas desde el shell.
+- `workflow verify` con un `test_command`.
+- El shell en un equipo con Windows; ahí solo se han ejecutado las pruebas de la CI.
+
+**Antes de repartirlo en SDC:** hacer la prueba de la instancia de trabajo y confirmar las condiciones de las cuentas de Anthropic (sección «Riesgos y límites»).
 
 ## Decisiones
 
