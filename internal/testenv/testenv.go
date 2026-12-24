@@ -7,7 +7,7 @@
 //
 // Main points HOME, USERPROFILE and XDG_CONFIG_HOME at a temporary
 // directory, removes CLAUDE_CONFIG_DIR, and leaves on PATH only a fake
-// Claude executable and the directory of git. The real claude is never
+// Claude executable and the directories of go and git. The real claude is never
 // reachable by name, and ~/.claude, the claude-sdc directory and
 // ~/.client-ai are never read or written.
 package testenv
@@ -118,7 +118,7 @@ func setup() error {
 	}
 
 	logFile := filepath.Join(root, "fakeclaude.log")
-	path := binDir
+	path := binDir + string(os.PathListSeparator) + filepath.Dir(goBin)
 	if gitDir != "" {
 		path += string(os.PathListSeparator) + gitDir
 	}
@@ -169,7 +169,7 @@ func mustReady() {
 // Home is the temporary home directory.
 func Home() string { mustReady(); return state.home }
 
-// BinDir is the only directory on PATH besides git's.
+// BinDir is the only directory on PATH besides those of go and git.
 func BinDir() string { mustReady(); return state.binDir }
 
 // FakeClaude is the absolute path of the fake Claude executable.

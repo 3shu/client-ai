@@ -198,7 +198,8 @@ func TestDoctorFailures(t *testing.T) {
 
 func TestDoctorBeforeInit(t *testing.T) {
 	caseHome(t)
-	res := runCLI(t, Deps{}, "doctor")
+	// Without a sandbox its warning widens the column.
+	res := runCLI(t, Deps{Sandbox: func() platform.SandboxInfo { return platform.SandboxInfo{Available: true} }}, "doctor")
 	if res.code == 0 || !strings.Contains(res.out, "client-ai init") || !strings.Contains(res.out, "OK     System") {
 		t.Fatalf("exit %d\n%s", res.code, res.out)
 	}
