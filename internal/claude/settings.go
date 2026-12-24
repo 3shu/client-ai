@@ -11,15 +11,15 @@ import (
 
 // Session is what Translate needs to know about one session.
 type Session struct {
-	ID             string // client-ai's own id: /clear changes the one of Claude Code
-	Policy         *policy.Effective
-	Sandbox        bool     // Claude Code can sandbox commands on this system
-	Root           string   // working tree the session opens
-	ClientDir      string   // ~/.client-ai
-	OtherInstances []string // configuration directories of the other instances
-	ExtraDirs      []string // policy.workspace.additional_directories, already checked
-	HookProgram    string   // absolute path of client-ai
-	Repo           RepoSettings
+	ID          string // client-ai's own id: /clear changes the one of Claude Code
+	Policy      *policy.Effective
+	Sandbox     bool     // Claude Code can sandbox commands on this system
+	Root        string   // working tree the session opens
+	ClientDir   string   // ~/.client-ai
+	OtherScopes []string // configuration directories and repositories of the other scopes
+	ExtraDirs   []string // policy.workspace.additional_directories, already checked
+	HookProgram string   // absolute path of client-ai
+	Repo        RepoSettings
 }
 
 // Settings is the file passed with --settings. Claude Code adds up the rules
@@ -211,7 +211,7 @@ func Translate(s Session) Settings {
 	for _, f := range secretFiles {
 		grant(deny, "Read("+f+")", "Edit("+f+")")
 	}
-	for _, dir := range append([]string{s.ClientDir}, s.OtherInstances...) {
+	for _, dir := range append([]string{s.ClientDir}, s.OtherScopes...) {
 		for _, d := range ruleDirs(dir) {
 			grant(deny, "Read("+d+"/**)", "Edit("+d+"/**)")
 		}

@@ -6,6 +6,8 @@ import (
 	"context"
 	"fmt"
 	"io"
+	"os/signal"
+	"syscall"
 
 	"github.com/3shu/client-ai/internal/claude"
 	"github.com/3shu/client-ai/internal/i18n"
@@ -37,6 +39,10 @@ func runShell(ctx context.Context, d Deps, out, errOut io.Writer) error {
 // shellSession is one session on the screen. A task is of one session at a
 // time, so creating or resuming one ends it and returns the next.
 func shellSession(ctx context.Context, d Deps, screen io.Reader, out, errOut io.Writer, o startOptions) (shell.Next, error) {
+	// Closing the window of the terminal only closes the screen, so that the
+	// session is recorded and its private files are deleted.
+	window, stop := signal.NotifyContext(ctx, syscall.SIGHUP)
+	defer stop()
 	s, err := prepareSession(ctx, d, out, errOut, o)
 	if err != nil {
 		return shell.Next{}, err
@@ -54,7 +60,7 @@ func shellSession(ctx context.Context, d Deps, screen io.Reader, out, errOut io.
 			err := listTasks(ctx, nil, &list, s.store, s.project, s.eff, s.root)
 			return list.String(), err
 		},
-		Open: func(n shell.Next) error { return s.canOpen(ctx, n) }}.Run(ctx, screen, out)
+		Open: func(n shell.Next) error { return s.canOpen(ctx, n) }}.Run(window, screen, out)
 	s.asker.Close() // nobody can answer now
 	if err := c.Close(); err != nil {
 		fmt.Fprintf(errOut, i18n.T("WARNING  %v\n", "AVISO  %v\n"), err)

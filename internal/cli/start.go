@@ -352,7 +352,7 @@ func prepareSession(ctx context.Context, d Deps, out, errOut io.Writer, o startO
 	language, _ := eff.Get("preferences.language")
 	chosen := pref.Value.(string)
 	settings := claude.Translate(claude.Session{ID: id, Policy: eff, Sandbox: sandbox.Available, Root: root,
-		ClientDir: st.paths.Root, OtherInstances: others, ExtraDirs: extra, HookProgram: program, Repo: repo})
+		ClientDir: st.paths.Root, OtherScopes: append(others, otherProjects(st, p, root)...), ExtraDirs: extra, HookProgram: program, Repo: repo})
 	state := hookState{Project: p.ID, Scope: p.Scope(), Root: root, Head: session.Head(ctx, root),
 		Limits: claude.LimitsOf(eff, repo), Context: policyContext(p, eff), Language: language.Value.(string),
 		InstanceDir: instanceDir(st, inst), Subagents: claude.OrchestratorLimits(eff),
@@ -495,6 +495,21 @@ func pickInstance(ctx context.Context, d Deps, st *state, cfg *core.Config, scop
 	}
 	slices.Sort(others)
 	return inst, others, nil
+}
+
+// otherProjects returns the repositories of the other scopes. The sandbox lets
+// commands read whatever is not denied. One that contains this repository stays
+// open: closing it would close this one too.
+//
+// ponytail: only what is registered; a linked worktree elsewhere or a
+// repository without registering can still be read by a command.
+func otherProjects(st *state, p project.Project, root string) (dirs []string) {
+	for _, o := range st.registry.List() {
+		if o.Scope() != p.Scope() && !within(root, o.Path) && !within(p.Path, o.Path) {
+			dirs = append(dirs, o.Path)
+		}
+	}
+	return dirs
 }
 
 // extraDirs resolves policy.workspace.additional_directories on this

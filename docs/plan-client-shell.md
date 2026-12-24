@@ -152,6 +152,8 @@ Cómo cambia el diseño:
 - **Nombre del trabajo** (tarea 8). Las preguntas dicen «work» y no el identificador de la empresa. La primera vez se puede escribir otro nombre, que se guarda en `labels` de `config.yaml` y es el que muestra el panel.
 - **`AVI-305`** (tarea 8). Se acepta cada vez que se abre `client-ai`, no en cada `/tarea`, salvo que cambie el contenido de esos archivos. `start` no pregunta.
 - **Terminal** (tarea 9). El shell se abre solo si la entrada y la salida son una terminal; con `client-ai | cat` o `client-ai < archivo` se muestra la ayuda.
+- **Repositorios del otro ámbito** (tarea 10). Se deniega leerlos y editarlos, también a los comandos del sandbox y en las sesiones de `start`.
+- **Cerrar la ventana de la terminal** (tarea 10). El shell cierra la sesión como en cualquier otra salida: queda en la auditoría y se borran sus archivos privados.
 - **Windows** (supuesto 10) se comprueba en una computadora con Windows antes de repartirlo a quien lo use ahí.
 
 ## Tareas en orden
@@ -170,11 +172,27 @@ Cada tarea empieza por sus pruebas y termina con `gofmt -l .`, `go vet ./...` y 
 | 7 | Panel y tareas | Cada dato con su origen; terminal estrecha; crear, retomar y cerrar una tarea | Sí |
 | 8 | Configuración inicial y registro del repositorio | Sin configuración, con ella y a medias; cancelar no deja nada escrito; nunca toca las instancias | Sí |
 | 9 | `client-ai` sin argumentos abre el shell | Con y sin terminal | Sí |
-| 10 | Recorrido completo con el modelo simulado | Dos ámbitos; instancias intactas; ningún dato pasa de uno a otro | |
+| 10 | Recorrido completo con el modelo simulado | Dos ámbitos; instancias intactas; ningún dato pasa de uno a otro | Sí |
 | 11 | Traducir los comandos actuales, un paquete por vez | La salida en español no cambia; en inglés no queda texto en español | |
 | 12 | Cierre | CI en verde en los tres y sesiones reales en ambas instancias, incluida la prueba de la semana 8 que falta en la de trabajo | |
 
 Desde la tarea 9 se abre con `client-ai`; el comando provisional `client-ai shell` ya no existe. Los textos nuevos nacen en los dos idiomas; la tarea 11 solo trata los que ya existen.
+
+## Recorrido completo (tarea 10)
+
+El 24 de diciembre de 2026, con el binario compilado, Claude Code 2.1.357 en un pseudoterminal, HOME temporal y el modelo simulado. Un repositorio personal en español y otro de una organización en inglés, abiertos a la vez desde que no había configuración:
+
+- Funcionaron la configuración inicial, los permisos con sí y con no, las preguntas de Claude, interrumpir y seguir, un subagente, y crear, descartar, retomar y cerrar una tarea con evidencia. Enter no aprobó nada.
+- Cada ámbito usó solo su instancia. Ninguna de las 61 solicitudes al modelo contenía datos del otro ámbito, tampoco la memoria aprobada en cada uno, y retomar una tarea del otro se rechazó.
+- El `settings.json` y el `CLAUDE.md` de las dos instancias quedaron iguales. No quedaron archivos de sesión ni procesos.
+- En los repositorios solo quedaron los archivos creados por los comandos y por Claude y, en el modo sin versionar, el `.gitignore`.
+
+Dos fallos encontrados y corregidos, cada uno con su prueba:
+
+- **Un comando podía leer un repositorio del otro ámbito.** Con `execute: allow`, la opción recomendada, lo hacía sin preguntar; con `ask`, si se aprobaba. Las herramientas de archivos ya lo impedían, pero el sandbox deja leer todo lo que no se deniega. Afectaba también a `start`.
+- **Al cerrar la ventana de la terminal** quedaban los archivos privados de la sesión, con el token de permisos, y la sesión sin cerrar en la auditoría.
+
+Límites: solo se cierran los repositorios registrados. Un comando todavía puede leer uno sin registrar, un worktree situado en otra carpeta o un repositorio del otro ámbito que contenga al actual.
 
 ## Decisiones
 

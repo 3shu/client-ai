@@ -10,6 +10,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/3shu/client-ai/internal/claude"
 	"github.com/3shu/client-ai/internal/core"
 	"github.com/3shu/client-ai/internal/platform"
 	"github.com/3shu/client-ai/internal/project"
@@ -403,5 +404,47 @@ func TestStartExtraDirs(t *testing.T) {
 				t.Errorf("exit %d\n%s%s", res.code, res.out, res.err)
 			}
 		})
+	}
+}
+
+// The sandbox lets commands read the whole computer except what is denied, so
+// the repositories of the other scopes are.
+func TestStartClosesTheRepositoriesOfOtherScopes(t *testing.T) {
+	home, paths := startHome(t)
+	for _, args := range [][]string{{"second", "--personal"}, {"api/nested", "--personal"}} {
+		if res := runCLI(t, Deps{}, "project", "add", gitRepo(t, home, args[0], ""), args[1]); res.code != 0 {
+			t.Fatal(res.err)
+		}
+	}
+	for repo, want := range map[string]struct{ closed, open []string }{
+		"mine":   {[]string{"api"}, []string{"mine", "second", "nested"}},
+		"api":    {[]string{"mine", "second", "nested"}, []string{"api"}},
+		"nested": {nil, []string{"api", "mine", "second", "nested"}}, // closing api would close it too
+	} {
+		_, inv := startIn(t, terminal(""), repoDir(t, paths, repo))
+		s := sessionsOf(inv)
+		if len(s) != 1 {
+			t.Fatalf("%s: %d sessions", repo, len(s))
+		}
+		var settings claude.Settings
+		if err := json.Unmarshal([]byte(s[0].Settings), &settings); err != nil {
+			t.Fatal(err)
+		}
+		denied := func(id string) bool {
+			dir := filepath.ToSlash(repoDir(t, paths, id))
+			return slices.ContainsFunc(settings.Permissions.Deny, func(r string) bool {
+				return strings.HasPrefix(r, "Read(") && strings.HasSuffix(strings.ToLower(r), strings.ToLower(dir[strings.Index(dir, "/"):]+"/**)"))
+			})
+		}
+		for _, id := range want.closed {
+			if !denied(id) {
+				t.Errorf("%s can read %s: %v", repo, id, settings.Permissions.Deny)
+			}
+		}
+		for _, id := range want.open {
+			if denied(id) {
+				t.Errorf("%s cannot read %s", repo, id)
+			}
+		}
 	}
 }
