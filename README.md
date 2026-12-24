@@ -1,134 +1,134 @@
 # client-ai
 
-CLI local en Go que prepara, limita y registra sesiones de [Claude Code](https://claude.com/claude-code) sobre varios repositorios. No reemplaza a Claude Code ni es otro agente.
+A local CLI, written in Go, that prepares, limits and records [Claude Code](https://claude.com/claude-code) sessions across several repositories. It does not replace Claude Code, and it is not another agent.
 
-Al ejecutar `client-ai start` dentro de un repositorio, la herramienta:
+When you run `client-ai start` inside a repository, the tool:
 
-1. identifica a qué ámbito pertenece (personal o una organización);
-2. calcula la política efectiva;
-3. abre la instancia de Claude Code de ese ámbito con esa configuración;
-4. al cerrar, guarda un resumen para la sesión siguiente.
+1. identifies the scope it belongs to (personal or an organization);
+2. works out the effective policy;
+3. opens that scope's Claude Code instance with that configuration;
+4. on exit, saves a summary for the next session.
 
-## Estado
+## Status
 
-En desarrollo, todavía sin versión publicada. Las semanas 1 a 8 están cerradas y quedan pendientes la interfaz propia, skills y revisión, seguridad, e integración y piloto.
+In development, with no published version yet. Weeks 1 to 8 are closed. Still to come: closing its own shell, skills and review, security, and integration and pilot.
 
-## Principios
+## Principles
 
-- **Ámbitos aislados.** Cada ámbito usa su propia instancia de Claude Code. Si falla, la sesión no se abre; nunca se usa otra. Los datos, memorias y credenciales no pasan de un ámbito a otro.
-- **Denegar por defecto.** Solo se permite lo que dice la política, y en las restricciones gana la más estricta.
-- **Sin efectos en tu configuración.** `client-ai` no modifica `~/.claude` ni el directorio de ninguna instancia.
-- **Sin `bypassPermissions`.**
+- **Isolated scopes.** Each scope uses its own Claude Code instance. If it fails, the session does not open; another one is never used. Data, memories and credentials do not pass from one scope to another.
+- **Deny by default.** Only what the policy says is allowed, and for restrictions the strictest one wins.
+- **No effect on your configuration.** `client-ai` does not modify `~/.claude` or the directory of any instance.
+- **No `bypassPermissions`.**
 
-## Requisitos
+## Requirements
 
-- Go 1.25 o posterior, para instalarlo.
+- Go 1.25 or later, to install it.
 - Git.
-- Claude Code 2.1.354 o posterior, con sesión iniciada en cada instancia.
-- Para el sandbox de Claude Code:
+- Claude Code 2.1.354 or later, logged in on each instance.
+- For the Claude Code sandbox:
 
-| Sistema | Sandbox |
+| System | Sandbox |
 | --- | --- |
-| macOS | No requiere instalar nada |
-| Linux y WSL2 | Requiere `bwrap` y `socat` |
-| Windows nativo | No existe; cada comando pide aprobación |
+| macOS | Nothing to install |
+| Linux and WSL2 | Requires `bwrap` and `socat` |
+| Native Windows | Not available; every command asks for approval |
 
-## Instalación
+## Installation
 
-Desde una copia del repositorio:
+From a copy of the repository:
 
 ```bash
 go install ./cmd/client-ai
 ```
 
-El binario queda en `$(go env GOPATH)/bin`, que debe estar en tu `PATH`.
+The binary goes to `$(go env GOPATH)/bin`, which must be in your `PATH`.
 
-## Primeros pasos
+## Getting started
 
-Los ejemplos usan una organización ficticia, `acme`.
+The examples use a fictional organization, `acme`.
 
 ```bash
-# 1. Crea ~/.client-ai y registra las instancias de Claude Code
+# 1. Create ~/.client-ai and register the Claude Code instances
 client-ai init --org acme \
   --org-remote 'github.com/acme/*' \
   --work-config-dir /Users/me/.claude-work
 
-# 2. Comprueba el sistema, la configuración y cada instancia
+# 2. Check the system, the configuration and each instance
 client-ai doctor
 
-# 3. Registra repositorios; el ámbito siempre es explícito
+# 3. Register repositories; the scope is always explicit
 client-ai project add ~/src/my-app --personal
 client-ai project add ~/work/api --org acme
 
-# 4. Abre una sesión
+# 4. Open a session
 cd ~/src/my-app
 client-ai start
 ```
 
-También basta con ejecutar `client-ai`, sin argumentos, dentro de un repositorio: pregunta lo que falte por configurar o registrar y abre su propio shell, con Claude Code por debajo. Si la entrada o la salida no es una terminal, muestra la ayuda.
+You can also just run `client-ai`, without arguments, inside a repository: it asks for whatever is left to configure or register and opens its own shell, with Claude Code underneath. If the input or the output is not a terminal, it shows the help.
 
-Sin organización basta con `client-ai init`.
+Without an organization, `client-ai init` is enough.
 
-`--work-config-dir` es el `CLAUDE_CONFIG_DIR` de la instancia de trabajo; `claude auth status` lo muestra como `configDirectory`. Si abres esa instancia con un alias de la shell, `client-ai` no puede verlo: indica la ruta absoluta.
+`--work-config-dir` is the `CLAUDE_CONFIG_DIR` of the work instance; `claude auth status` shows it as `configDirectory`. If you open that instance with a shell alias, `client-ai` cannot see it: give the absolute path.
 
-`init` nunca sobrescribe. Si `config.yaml` ya existe y añades una organización, asígnale la instancia a mano; `init` avisa de lo que falta.
+`init` never overwrites. If `config.yaml` already exists and you add an organization, assign its instance by hand; `init` tells you what is missing.
 
-## Comandos
+## Commands
 
-| Comando | Qué hace |
+| Command | What it does |
 | --- | --- |
-| (ninguno) | Abre el shell; antes pregunta lo que falte por configurar |
-| `init` | Crea `~/.client-ai` y registra las instancias |
-| `doctor` | Comprueba el sistema, la configuración y las instancias. Solo lee |
-| `project add <ruta> (--org <id> \| --personal)` | Registra un repositorio |
-| `project list`, `project info <id>` | Consulta los proyectos |
-| `config validate` | Revisa todos los archivos y muestra todos los problemas |
-| `config show [proyecto]` | Muestra la política efectiva y el origen de cada valor |
-| `start` | Abre Claude Code con la política del repositorio |
-| `memory add`, `search`, `consolidate`, `remove` | Gestiona la memoria del proyecto |
-| `workflow list`, `verify`, `drop` | Gestiona las tareas del proyecto |
+| (none) | Opens the shell, after asking for whatever is left to configure |
+| `init` | Creates `~/.client-ai` and registers the instances |
+| `doctor` | Checks the system, the configuration and the instances. Read-only |
+| `project add <path> (--org <id> \| --personal)` | Registers a repository |
+| `project list`, `project info <id>` | Shows the registered projects |
+| `config validate` | Checks every file and shows every problem |
+| `config show [project]` | Shows the effective policy and where each value comes from |
+| `start` | Opens Claude Code with the repository's policy |
+| `memory add`, `search`, `consolidate`, `remove` | Manages the project's memory |
+| `workflow list`, `verify`, `drop` | Manages the project's tasks |
 
-`client-ai <comando> --help` muestra las opciones de cada uno.
+`client-ai <command> --help` shows the options of each one.
 
-## Tareas
+## Tasks
 
 ```bash
-client-ai start --task "Migrar la tabla de sesiones"   # crea una tarea
-client-ai workflow list                                # tareas abiertas
-client-ai start --resume 3                             # retoma la tarea 3
-client-ai workflow verify 3                            # prueba y ofrece cerrarla
+client-ai start --task "Migrate the sessions table"    # creates a task
+client-ai workflow list                                # open tasks
+client-ai start --resume 3                             # resumes task 3
+client-ai workflow verify 3                            # tests it and offers to close it
 ```
 
-- El riesgo de la tarea elige el modelo, salvo que uses `--model`, y limita los subagentes.
-- El texto de la tarea no debe contener secretos: otros procesos de la computadora pueden verlo mientras dura la sesión.
-- Una tarea se cierra solo con evidencia vigente, que obtiene una persona. `verify` ejecuta `project.test_command` sin shell y **fuera del sandbox, con tus permisos**. Si el proyecto no lo define, pide qué comprobaste.
-- El documento de cada tarea se guarda en `.client-ai/work/`, dentro del repositorio. La primera vez se pregunta si se versiona con Git.
+- The task's risk chooses the model, unless you use `--model`, and limits the subagents.
+- The task's text must not contain secrets: other processes on the computer can see it while the session lasts.
+- A task is closed only with current evidence, obtained by a person. `verify` runs `project.test_command` without a shell and **outside the sandbox, with your permissions**. If the project does not define it, it asks what you checked.
+- Each task's document is saved in `.client-ai/work/`, inside the repository. The first time, you are asked whether to version it with Git.
 
-## Memoria
+## Memory
 
-Claude propone reglas, decisiones y notas de arquitectura, y una persona las aprueba con `client-ai memory consolidate`. Solo lo aprobado llega a las sesiones siguientes del mismo proyecto. La memoria automática de Claude Code se desactiva en estas sesiones.
+Claude proposes rules, decisions and architecture notes, and a person approves them with `client-ai memory consolidate`. Only what is approved reaches later sessions of the same project. Claude Code's automatic memory is turned off in these sessions.
 
-## Configuración
+## Configuration
 
-Todo vive en `~/.client-ai/`:
+Everything lives in `~/.client-ai/`:
 
 ```
-config.yaml              instancias de Claude Code y ámbito de cada una
-profiles/<id>.yaml       preferencias y política por ámbito
-organizations/<id>/      política, seguridad, modelos y flujos de la organización
-projects/<id>.yaml       proyectos registrados (fuente de verdad)
-data/client-ai.db        SQLite: copia de proyectos, sesiones, memoria, tareas y auditoría
+config.yaml              Claude Code instances and the scope of each one
+profiles/<id>.yaml       preferences and policy per scope
+organizations/<id>/      the organization's policy, security, models and workflows
+projects/<id>.yaml       registered projects (source of truth)
+data/client-ai.db        SQLite: copy of projects, sessions, memory, tasks and audit log
 ```
 
-La política efectiva combina producto, perfil, organización, repositorio y tarea. El esquema, las reglas de fusión y los códigos de error están en [`docs/politicas.md`](docs/politicas.md).
+The effective policy combines product, profile, organization, repository and task. The schema, the merge rules and the error codes are in [`docs/politicas.md`](docs/politicas.md) (in Spanish).
 
-## Limitaciones actuales
+## Current limitations
 
-- No se carga ningún servidor MCP, aunque la política lo permita.
-- El shell y `start` necesitan una terminal interactiva.
-- La búsqueda en la memoria compara palabras, no significados.
+- No MCP server is loaded, even if the policy allows it. The only exception is the shell's own local server, used for permissions and questions.
+- The shell and `start` need an interactive terminal.
+- Memory search compares words, not meanings.
 
-## Desarrollo
+## Development
 
 ```bash
 gofmt -l .
@@ -136,18 +136,20 @@ go vet ./...
 go test ./...
 ```
 
-Las pruebas usan un HOME temporal y un ejecutable falso de Claude: no tocan tu configuración real. La CI ejecuta las pruebas en macOS (Intel), Linux y Windows, y compila para `amd64` y `arm64`.
+The tests use a temporary HOME and a fake Claude executable: they do not touch your real configuration. CI runs the tests on macOS (Intel), Linux and Windows, and builds for `amd64` and `arm64`.
 
 ```
-cmd/client-ai/   arranque
-internal/        un paquete por módulo
-docs/            especificación, políticas y planes por semana
+cmd/client-ai/   entry point
+internal/        one package per module
+docs/            specification, policies and weekly plans
 ```
 
-Las diferencias entre sistemas quedan en `internal/platform`.
+Differences between systems stay in `internal/platform`.
 
-## Documentación
+## Documentation
 
-- [Especificación](docs/especificacion.md)
-- [Políticas y configuración por capas](docs/politicas.md)
-- [Contexto y decisiones del proyecto](context.md)
+These documents are in Spanish.
+
+- [Specification](docs/especificacion.md)
+- [Policies and layered configuration](docs/politicas.md)
+- [Project context and decisions](context.md)
