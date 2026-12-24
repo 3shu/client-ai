@@ -151,6 +151,7 @@ Cómo cambia el diseño:
 - **Registro** (tarea 8). Si el remote es de una organización, no se pregunta el ámbito. Desde un worktree se registra el repositorio principal.
 - **Nombre del trabajo** (tarea 8). Las preguntas dicen «work» y no el identificador de la empresa. La primera vez se puede escribir otro nombre, que se guarda en `labels` de `config.yaml` y es el que muestra el panel.
 - **`AVI-305`** (tarea 8). Se acepta cada vez que se abre `client-ai`, no en cada `/tarea`, salvo que cambie el contenido de esos archivos. `start` no pregunta.
+- **Terminal** (tarea 9). El shell se abre solo si la entrada y la salida son una terminal; con `client-ai | cat` o `client-ai < archivo` se muestra la ayuda.
 - **Windows** (supuesto 10) se comprueba en una computadora con Windows antes de repartirlo a quien lo use ahí.
 
 ## Tareas en orden
@@ -168,12 +169,12 @@ Cada tarea empieza por sus pruebas y termina con `gofmt -l .`, `go vet ./...` y 
 | 6 | Pantalla: conversación, cuadro y permisos | Eventos simulados; Enter no aprueba; los caracteres de control no se muestran | Sí |
 | 7 | Panel y tareas | Cada dato con su origen; terminal estrecha; crear, retomar y cerrar una tarea | Sí |
 | 8 | Configuración inicial y registro del repositorio | Sin configuración, con ella y a medias; cancelar no deja nada escrito; nunca toca las instancias | Sí |
-| 9 | `client-ai` sin argumentos abre el shell | Con y sin terminal | |
+| 9 | `client-ai` sin argumentos abre el shell | Con y sin terminal | Sí |
 | 10 | Recorrido completo con el modelo simulado | Dos ámbitos; instancias intactas; ningún dato pasa de uno a otro | |
 | 11 | Traducir los comandos actuales, un paquete por vez | La salida en español no cambia; en inglés no queda texto en español | |
 | 12 | Cierre | CI en verde en los tres y sesiones reales en ambas instancias, incluida la prueba de la semana 8 que falta en la de trabajo | |
 
-Desde la tarea 6 ya se puede probar a mano. Hasta la tarea 9 se abre con `client-ai shell`, un comando oculto y provisional. Los textos nuevos nacen en los dos idiomas; la tarea 11 solo trata los que ya existen.
+Desde la tarea 9 se abre con `client-ai`; el comando provisional `client-ai shell` ya no existe. Los textos nuevos nacen en los dos idiomas; la tarea 11 solo trata los que ya existen.
 
 ## Decisiones
 

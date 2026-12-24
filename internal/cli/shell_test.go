@@ -24,10 +24,10 @@ func TestShell(t *testing.T) {
 	testenv.ResetInvocations(t)
 	d := terminal("")
 	keyboard, in := io.Pipe()
-	d.In = keyboard
+	d.In, d.Screen = keyboard, true
 	ended := make(chan result, 1)
-	go func() { ended <- runCLI(t, d, "shell") }()
-	io.WriteString(in, "hello shell\r")
+	go func() { ended <- runCLI(t, d) }()
+	go io.WriteString(in, "hello shell\r") // it blocks if no screen opens
 	timeout := time.After(20 * time.Second)
 	for {
 		if text, err := lastSummary(paths, "acme", "api", 0, false); err == nil && strings.Contains(text, "hello shell") {
@@ -58,6 +58,29 @@ func TestShell(t *testing.T) {
 	}
 	if left, _ := os.ReadDir(sessionsDir(paths)); len(left) != 0 {
 		t.Errorf("files left: %v", left)
+	}
+}
+
+// Without arguments the shell opens only if both ends are a terminal.
+func TestShellNeedsTerminal(t *testing.T) {
+	_, paths := startHome(t)
+	t.Chdir(repoDir(t, paths, "api"))
+	for name, d := range map[string]Deps{
+		"no terminal":       {},
+		"input redirected":  {Screen: true, In: strings.NewReader("")},
+		"output redirected": {Interactive: true, In: strings.NewReader("")},
+	} {
+		testenv.ResetInvocations(t)
+		res := runCLI(t, d)
+		if res.code != 0 || !strings.Contains(res.out, "Usage:") {
+			t.Errorf("%s: %+v", name, res)
+		}
+		if inv := testenv.Invocations(t); len(inv) != 0 {
+			t.Errorf("%s: %d processes", name, len(inv))
+		}
+	}
+	if got := query(t, paths, "SELECT count(*) FROM sessions"); got != "0" {
+		t.Errorf("%s sessions", got)
 	}
 }
 

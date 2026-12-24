@@ -65,6 +65,8 @@ cd ~/src/my-app
 client-ai start
 ```
 
+También basta con ejecutar `client-ai`, sin argumentos, dentro de un repositorio: pregunta lo que falte por configurar o registrar y abre su propio shell, con Claude Code por debajo. Si la entrada o la salida no es una terminal, muestra la ayuda.
+
 Sin organización basta con `client-ai init`.
 
 `--work-config-dir` es el `CLAUDE_CONFIG_DIR` de la instancia de trabajo; `claude auth status` lo muestra como `configDirectory`. Si abres esa instancia con un alias de la shell, `client-ai` no puede verlo: indica la ruta absoluta.
@@ -75,6 +77,7 @@ Sin organización basta con `client-ai init`.
 
 | Comando | Qué hace |
 | --- | --- |
+| (ninguno) | Abre el shell; antes pregunta lo que falte por configurar |
 | `init` | Crea `~/.client-ai` y registra las instancias |
 | `doctor` | Comprueba el sistema, la configuración y las instancias. Solo lee |
 | `project add <ruta> (--org <id> \| --personal)` | Registra un repositorio |
@@ -122,7 +125,7 @@ La política efectiva combina producto, perfil, organización, repositorio y tar
 ## Limitaciones actuales
 
 - No se carga ningún servidor MCP, aunque la política lo permita.
-- `start` necesita una terminal interactiva.
+- El shell y `start` necesitan una terminal interactiva.
 - La búsqueda en la memoria compara palabras, no significados.
 
 ## Desarrollo

@@ -7,32 +7,13 @@ import (
 	"fmt"
 	"io"
 
-	"github.com/spf13/cobra"
-
 	"github.com/3shu/client-ai/internal/claude"
 	"github.com/3shu/client-ai/internal/i18n"
 	"github.com/3shu/client-ai/internal/session"
 	"github.com/3shu/client-ai/internal/shell"
 )
 
-// newShellCmd opens the shell to try it by hand.
-// ponytail: hidden and without options until client-ai alone opens the shell;
-// then it goes away.
-func newShellCmd(d Deps) *cobra.Command {
-	return &cobra.Command{
-		Use:    "shell",
-		Hidden: true,
-		Args:   cobra.NoArgs,
-		RunE: func(cmd *cobra.Command, _ []string) error {
-			ctx := cmd.Context()
-			if ctx == nil {
-				ctx = context.Background()
-			}
-			return runShell(ctx, d, cmd.OutOrStdout(), cmd.ErrOrStderr())
-		},
-	}
-}
-
+// runShell asks what is missing and opens the shell, one session after another.
 func runShell(ctx context.Context, d Deps, out, errOut io.Writer) error {
 	screen := d.In // the terminal itself
 	if d.In != nil {
