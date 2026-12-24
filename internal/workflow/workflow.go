@@ -11,6 +11,7 @@ import (
 	"time"
 	"unicode"
 
+	"github.com/3shu/client-ai/internal/i18n"
 	"github.com/3shu/client-ai/internal/session"
 )
 
@@ -120,7 +121,8 @@ func slug(title string) string {
 // so what only a shell understands is an error and not a literal argument.
 // Quotes group words, and a backslash is always literal, for Windows paths.
 func ParseCommand(s string) ([]string, error) {
-	const script = "no se ejecuta con una shell: ponlo en un script del repositorio e indica su ruta"
+	script := i18n.T("it does not run with a shell: put it in a script of the repository and give its path",
+		"no se ejecuta con una shell: ponlo en un script del repositorio e indica su ruta")
 	var args []string
 	var arg strings.Builder
 	started, quote := false, rune(0)
@@ -130,16 +132,18 @@ func ParseCommand(s string) ([]string, error) {
 		case quote != 0 && r == quote:
 			quote = 0
 		case r == '\n' || r == '\r' || r == 0, quote != '\'' && (r == '$' || r == '`'), quote == 0 && strings.ContainsRune("&|;<>()", r):
-			return nil, fmt.Errorf("test_command contiene %q y %s", r, script)
+			return nil, fmt.Errorf(i18n.T("test_command contains %q and %s", "test_command contiene %q y %s"), r, script)
 		case quote != 0:
 			arg.WriteRune(r)
 		case r == '"' || r == '\'':
 			quote, started = r, true
 		case strings.ContainsRune("*?[", r), r == '~' && !started:
-			return nil, fmt.Errorf("test_command contiene %q, que solo entiende una shell: ponlo entre comillas si es literal, o usa un script", r)
+			return nil, fmt.Errorf(i18n.T("test_command contains %q, which only a shell understands: quote it if it is literal, or use a script",
+				"test_command contiene %q, que solo entiende una shell: ponlo entre comillas si es literal, o usa un script"), r)
 		case r == ' ' || r == '\t':
 			if i > 0 && runes[i-1] == '\\' {
-				return nil, errors.New("test_command contiene un espacio tras una barra invertida: usa comillas para agrupar palabras")
+				return nil, errors.New(i18n.T("test_command contains a space after a backslash: use quotes to group words",
+					"test_command contiene un espacio tras una barra invertida: usa comillas para agrupar palabras"))
 			}
 			if started {
 				args = append(args, arg.String())
@@ -152,16 +156,16 @@ func ParseCommand(s string) ([]string, error) {
 		}
 	}
 	if quote != 0 {
-		return nil, errors.New("test_command tiene unas comillas sin cerrar")
+		return nil, errors.New(i18n.T("test_command has an unclosed quote", "test_command tiene unas comillas sin cerrar"))
 	}
 	if started {
 		args = append(args, arg.String())
 	}
 	if len(args) == 0 || args[0] == "" {
-		return nil, errors.New("test_command está vacío")
+		return nil, errors.New(i18n.T("test_command is empty", "test_command está vacío"))
 	}
 	if strings.Contains(args[0], "=") {
-		return nil, fmt.Errorf("test_command empieza por una variable (%s) y %s", args[0], script)
+		return nil, fmt.Errorf(i18n.T("test_command begins with a variable (%s) and %s", "test_command empieza por una variable (%s) y %s"), args[0], script)
 	}
 	return args, nil
 }

@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"regexp"
 
+	"github.com/3shu/client-ai/internal/i18n"
 	"github.com/3shu/client-ai/internal/platform"
 )
 
@@ -23,7 +24,7 @@ var idPattern = regexp.MustCompile(`^[a-z0-9]+(-[a-z0-9]+)*$`)
 // else also prevents path traversal.
 func ValidateID(id string) error {
 	if !idPattern.MatchString(id) {
-		return fmt.Errorf("invalid identifier %q: use lowercase letters, digits and hyphens, for example my-app", id)
+		return fmt.Errorf(i18n.T("invalid identifier %q: use lowercase letters, digits and hyphens, for example my-app", "identificador no válido %q: usa minúsculas, números y guiones, por ejemplo my-app"), id)
 	}
 	return nil
 }
@@ -45,7 +46,7 @@ func DefaultPaths() (Paths, error) {
 // NewPaths returns the layout under root, which must be absolute.
 func NewPaths(root string) (Paths, error) {
 	if !filepath.IsAbs(root) {
-		return Paths{}, fmt.Errorf("client-ai directory %q must be an absolute path", root)
+		return Paths{}, fmt.Errorf(i18n.T("client-ai directory %q must be an absolute path", "el directorio de client-ai %q debe ser una ruta absoluta"), root)
 	}
 	return Paths{Root: filepath.Clean(root)}, nil
 }
@@ -108,7 +109,7 @@ func (p Paths) OrganizationFile(id, name string) (string, error) {
 			return filepath.Join(dir, name+".yaml"), nil
 		}
 	}
-	return "", fmt.Errorf("unknown organization file %q: use one of %v", name, OrganizationFiles)
+	return "", fmt.Errorf(i18n.T("unknown organization file %q: use one of %v", "archivo de organización desconocido %q: usa uno de %v"), name, OrganizationFiles)
 }
 
 // ProjectFile returns projects/<id>.yaml.

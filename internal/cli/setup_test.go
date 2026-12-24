@@ -367,7 +367,7 @@ func TestSetupLabel(t *testing.T) {
 	}
 }
 
-// Enter keeps "work", and a second company needs another name.
+// Enter keeps the proposed name, in the language of config.yaml, and a second company needs another name.
 func TestSetupLabelDefaultAndTaken(t *testing.T) {
 	home, paths := startHome(t)
 	if _, err := organization.Create(paths, "other", "", []string{"github.com/other/*"}); err != nil {
@@ -379,7 +379,7 @@ func TestSetupLabelDefaultAndTaken(t *testing.T) {
 		t.Fatalf("%v\n%s", err, out)
 	}
 	cfg, diags := core.LoadConfig(paths.ConfigFile())
-	if diags.HasErrors() || cfg.Labels["other"] != "work" || cfg.Labels["acme"] != "office" {
+	if diags.HasErrors() || cfg.Labels["other"] != "trabajo" || cfg.Labels["acme"] != "office" {
 		t.Errorf("labels = %v, %v", cfg.Labels, diags)
 	}
 }

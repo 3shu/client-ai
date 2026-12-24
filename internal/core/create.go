@@ -11,6 +11,7 @@ import (
 
 	"go.yaml.in/yaml/v3"
 
+	"github.com/3shu/client-ai/internal/i18n"
 	"github.com/3shu/client-ai/internal/platform"
 )
 
@@ -25,14 +26,15 @@ func (p Paths) CreateLayout() ([]string, error) {
 		case err == nil && info.IsDir():
 			continue
 		case err == nil:
-			return created, fmt.Errorf("%s existe pero no es una carpeta; muévelo o bórralo y vuelve a ejecutar client-ai init", dir)
+			return created, fmt.Errorf(i18n.T("%s exists but is not a folder; move it or delete it and run client-ai init again",
+				"%s existe pero no es una carpeta; muévelo o bórralo y vuelve a ejecutar client-ai init"), dir)
 		case !errors.Is(err, fs.ErrNotExist):
-			return created, fmt.Errorf("no se puede comprobar %s: %w", dir, err)
+			return created, fmt.Errorf(i18n.T("%s cannot be checked: %w", "no se puede comprobar %s: %w"), dir, err)
 		}
 		// Mkdir, not MkdirAll: Dirs lists parents first, and the parent of
 		// Root (the home directory) must already exist.
 		if err := platform.MkdirPrivate(dir); err != nil {
-			return created, fmt.Errorf("no se pudo crear %s: %w", dir, err)
+			return created, fmt.Errorf(i18n.T("%s could not be created: %w", "no se pudo crear %s: %w"), dir, err)
 		}
 		created = append(created, dir)
 	}
@@ -48,13 +50,13 @@ func CreateFile(path string, data []byte) (bool, error) {
 		return false, nil
 	}
 	if err != nil {
-		return false, fmt.Errorf("no se pudo crear %s: %w", path, err)
+		return false, fmt.Errorf(i18n.T("%s could not be created: %w", "no se pudo crear %s: %w"), path, err)
 	}
 	_, werr := f.Write(data)
 	cerr := f.Close()
 	if werr != nil || cerr != nil {
 		os.Remove(path)
-		return false, fmt.Errorf("no se pudo escribir %s: %w", path, errors.Join(werr, cerr))
+		return false, fmt.Errorf(i18n.T("%s could not be written: %w", "no se pudo escribir %s: %w"), path, errors.Join(werr, cerr))
 	}
 	return true, nil
 }
@@ -72,7 +74,7 @@ func ReplaceFile(path string, data []byte) error {
 	}
 	if err != nil {
 		os.Remove(f.Name())
-		return fmt.Errorf("no se pudo escribir %s: %w", path, err)
+		return fmt.Errorf(i18n.T("%s could not be written: %w", "no se pudo escribir %s: %w"), path, err)
 	}
 	return nil
 }

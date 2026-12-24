@@ -129,7 +129,7 @@ func TestMemoryHooks(t *testing.T) {
 	if err := store.BeginSession(ctx, storage.Session{ID: "s1", Project: "api", Scope: "acme", Instance: "work", Model: "m", PolicyHash: "h", StartedAt: time.Now()}); err != nil {
 		t.Fatal(err)
 	}
-	writeFile(t, filepath.Join(sessionsDir(paths), "s1-state.json"), `{"project":"api","scope":"acme","root":"/x","context":"`+strings.Repeat("c", 20000)+`"}`)
+	writeFile(t, filepath.Join(sessionsDir(paths), "s1-state.json"), `{"project":"api","scope":"acme","language":"es","root":"/x","context":"`+strings.Repeat("c", 20000)+`"}`)
 	hook := func(event string, in m) result {
 		data, _ := json.Marshal(in)
 		return runCLI(t, Deps{In: strings.NewReader(string(data))}, "hook", event, "s1")

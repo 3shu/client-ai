@@ -10,6 +10,7 @@ import (
 	"strings"
 
 	"github.com/3shu/client-ai/internal/core"
+	"github.com/3shu/client-ai/internal/i18n"
 )
 
 // Git is what client-ai asks Git about a repository.
@@ -26,7 +27,7 @@ type Git interface {
 }
 
 // ErrNotRepository means the directory is not inside a Git working tree.
-var ErrNotRepository = errors.New("not a Git repository")
+var ErrNotRepository error = i18n.Error{En: "not a Git repository", Es: "no es un repositorio Git"}
 
 // ExecGit runs the git executable found on PATH.
 type ExecGit struct{}
@@ -47,7 +48,7 @@ func (g ExecGit) TopLevel(ctx context.Context, dir string) (string, error) {
 		if errors.As(err, &exitErr) && strings.Contains(stderr, "not a git repository") {
 			return "", ErrNotRepository
 		}
-		return "", fmt.Errorf("git rev-parse en %s: %w: %s", dir, err, stderr)
+		return "", fmt.Errorf(i18n.T("git rev-parse in %s: %w: %s", "git rev-parse en %s: %w: %s"), dir, err, stderr)
 	}
 	return filepath.Clean(filepath.FromSlash(out)), nil
 }
@@ -61,7 +62,7 @@ func (g ExecGit) RemoteURL(ctx context.Context, dir string) (string, error) {
 		if errors.As(err, &exitErr) && (exitErr.ExitCode() == 2 || strings.Contains(stderr, "No such remote")) {
 			return "", nil
 		}
-		return "", fmt.Errorf("git remote get-url en %s: %w: %s", dir, err, stderr)
+		return "", fmt.Errorf(i18n.T("git remote get-url in %s: %w: %s", "git remote get-url en %s: %w: %s"), dir, err, stderr)
 	}
 	return out, nil
 }
@@ -70,12 +71,12 @@ func (g ExecGit) RemoteURL(ctx context.Context, dir string) (string, error) {
 func (g ExecGit) MainWorktree(ctx context.Context, dir string) (string, error) {
 	out, stderr, err := g.run(ctx, "-C", dir, "worktree", "list", "--porcelain")
 	if err != nil {
-		return "", fmt.Errorf("git worktree list en %s: %w: %s", dir, err, stderr)
+		return "", fmt.Errorf(i18n.T("git worktree list in %s: %w: %s", "git worktree list en %s: %w: %s"), dir, err, stderr)
 	}
 	first, _, _ := strings.Cut(out, "\n")
 	path, ok := strings.CutPrefix(strings.TrimSpace(first), "worktree ")
 	if !ok {
-		return "", fmt.Errorf("git worktree list en %s: respuesta inesperada: %q", dir, first)
+		return "", fmt.Errorf(i18n.T("git worktree list in %s: unexpected answer: %q", "git worktree list en %s: respuesta inesperada: %q"), dir, first)
 	}
 	return filepath.Clean(filepath.FromSlash(path)), nil
 }

@@ -1,6 +1,8 @@
 package cli
 
 import (
+	"bufio"
+	"io"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -10,6 +12,7 @@ import (
 
 	"github.com/3shu/client-ai/internal/core"
 	"github.com/3shu/client-ai/internal/i18n"
+	"github.com/3shu/client-ai/internal/project"
 )
 
 // setLanguage writes the choice of a scope; "" is no choice.
@@ -68,6 +71,9 @@ func TestLanguageOfTheScope(t *testing.T) {
 				if !strings.Contains(first, "high (data deletion)") {
 					t.Errorf("message context: %s", first)
 				}
+				if found := spanish.FindString(res.out); found != "" && x.lang != "es" {
+					t.Errorf("%s: %q in an English session:\n%s", x.scope, found, res.out)
+				}
 				if !strings.Contains(res.out, risk) {
 					t.Errorf("%s: output lacks %q:\n%s", x.scope, risk, res.out)
 				}
@@ -84,6 +90,7 @@ func TestLanguageOfTheScope(t *testing.T) {
 func TestLanguageOutsideAScope(t *testing.T) {
 	_, paths := startHome(t)
 	now := func() string { return i18n.T("en", "es") }
+	writeFile(t, paths.ConfigFile(), strings.Replace(readFile(t, paths.ConfigFile()), "language: es\n", "", 1))
 	runCLI(t, Deps{}, "project", "list")
 	if now() != "en" {
 		t.Error("without a choice it is not English")
@@ -120,5 +127,23 @@ func TestLanguageRuleIsNotCut(t *testing.T) {
 	}
 	if c := hookText(t, sessionsOf(inv)[0].Context); !strings.Contains(c, "Reply in Spanish") || !strings.Contains(c, "Cut:") {
 		t.Errorf("context:\n%s", c)
+	}
+}
+
+// The answers are accepted in both languages, whichever the question is in.
+func TestAnswersInBothLanguages(t *testing.T) {
+	for _, answer := range []string{"y", "yes", "s", "sí", "n", "no"} {
+		want := project.ArtifactsRepository
+		if answer[0] == 'n' {
+			want = project.ArtifactsLocal
+		}
+		if got, err := askArtifacts(strings.NewReader(answer+"\n"), io.Discard); got != want || err != nil {
+			t.Errorf("%s: %s, %v", answer, got, err)
+		}
+	}
+	for answer, want := range map[string]byte{"approve": 'a', "aprobar": 'a', "reject": 'r', "rechazar": 'r', "skip": 's', "saltar": 's'} {
+		if got, ended := ask3(bufio.NewReader(strings.NewReader(answer+"\n")), io.Discard); got != want || ended {
+			t.Errorf("%s: %c", answer, got)
+		}
 	}
 }

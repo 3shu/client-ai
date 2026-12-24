@@ -274,7 +274,7 @@ func setup(ctx context.Context, d Deps, out io.Writer) error {
 	}
 	if label != "" {
 		if err := core.AddToBlock(paths.ConfigFile(), "labels", scope, label); err != nil {
-			return fmt.Errorf(i18n.T("the name could not be saved in %s: %w.\n  Add «%s: %s» by hand inside labels",
+			return fmt.Errorf(i18n.T("the name could not be saved in %s: %w.\n  Add \"%s: %s\" by hand inside labels",
 				"no se pudo guardar el nombre en %s: %w.\n  Añade a mano «%s: %s» dentro de labels"), paths.ConfigFile(), err, scope, label)
 		}
 	}
@@ -381,7 +381,7 @@ func (p prompter) configuration(ctx context.Context, d Deps, paths core.Paths, h
 		chosen := core.NewProfile{Execute: o.profile.Execute}
 		for _, tool := range strings.FieldsFunc(strings.ToLower(answer), func(r rune) bool { return r == ' ' || r == ',' }) {
 			switch tool {
-			case "none", "ninguna":
+			case "none", i18n.T("none", "ninguna"):
 			case "both", "ambas", "go", "node":
 				if tool != "node" && len(chosen.Dirs) == 0 {
 					dirs, err := goCaches(ctx, home)

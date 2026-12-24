@@ -11,6 +11,7 @@ import (
 
 	"go.yaml.in/yaml/v3"
 
+	"github.com/3shu/client-ai/internal/i18n"
 	"github.com/3shu/client-ai/internal/security"
 )
 
@@ -33,8 +34,9 @@ func LoadYAML(path string) (*yaml.Node, Diagnostics) {
 	if err != nil {
 		return nil, Diagnostics{{
 			Code: CodeUnreadable, File: path,
-			Msg:  "No se puede leer el archivo: " + err.Error(),
-			Hint: "Comprueba que existe y que tienes permiso de lectura.",
+			Msg: i18n.T("The file cannot be read: ", "No se puede leer el archivo: ") + err.Error(),
+			Hint: i18n.T("Check that it exists and that you have permission to read it.",
+				"Comprueba que existe y que tienes permiso de lectura."),
 		}}
 	}
 
@@ -47,8 +49,8 @@ func LoadYAML(path string) (*yaml.Node, Diagnostics) {
 	if err := dec.Decode(&extra); err == nil {
 		return nil, Diagnostics{{
 			Code: CodeUnreadable, File: path, Line: extra.Line, Col: extra.Column,
-			Msg:  "El archivo contiene más de un documento YAML.",
-			Hint: "Deja un solo documento; quita el separador ---.",
+			Msg:  i18n.T("The file contains more than one YAML document.", "El archivo contiene más de un documento YAML."),
+			Hint: i18n.T("Keep a single document; remove the --- separator.", "Deja un solo documento; quita el separador ---."),
 		}}
 	} else if !errors.Is(err, io.EOF) {
 		return nil, Diagnostics{syntaxDiagnostic(path, err)}
@@ -57,16 +59,16 @@ func LoadYAML(path string) (*yaml.Node, Diagnostics) {
 	if doc.Kind == 0 || len(doc.Content) == 0 {
 		return nil, Diagnostics{{
 			Code: CodeSchemaVersion, File: path,
-			Msg:  "El archivo está vacío y falta schema_version.",
-			Hint: fmt.Sprintf("Empieza el archivo con schema_version: %d.", SchemaVersion),
+			Msg:  i18n.T("The file is empty and schema_version is missing.", "El archivo está vacío y falta schema_version."),
+			Hint: fmt.Sprintf(i18n.T("Begin the file with schema_version: %d.", "Empieza el archivo con schema_version: %d."), SchemaVersion),
 		}}
 	}
 	root := doc.Content[0]
 	if root.Kind != yaml.MappingNode {
 		return nil, Diagnostics{{
 			Code: CodeInvalidValue, File: path, Line: root.Line, Col: root.Column,
-			Msg:  "El archivo debe ser un mapa de claves y valores.",
-			Hint: fmt.Sprintf("Empieza el archivo con schema_version: %d.", SchemaVersion),
+			Msg:  i18n.T("The file must be a mapping of keys and values.", "El archivo debe ser un mapa de claves y valores."),
+			Hint: fmt.Sprintf(i18n.T("Begin the file with schema_version: %d.", "Empieza el archivo con schema_version: %d."), SchemaVersion),
 		}}
 	}
 
@@ -84,8 +86,9 @@ func secretDiagnostics(path string, root *yaml.Node) Diagnostics {
 	for _, f := range security.ScanNode(root) {
 		diags = append(diags, Diagnostic{
 			Code: CodeSecret, File: path, Line: f.Line, Col: f.Col,
-			Msg:  "Parece haber un secreto en " + f.Path + ". El valor no se muestra.",
-			Hint: "Quítalo del archivo: los secretos van en el almacén de credenciales del sistema operativo.",
+			Msg: i18n.T("There seems to be a secret in "+f.Path+". The value is not shown.", "Parece haber un secreto en "+f.Path+". El valor no se muestra."),
+			Hint: i18n.T("Remove it from the file: secrets go in the credential store of the operating system.",
+				"Quítalo del archivo: los secretos van en el almacén de credenciales del sistema operativo."),
 		})
 	}
 	return diags
@@ -102,7 +105,7 @@ func readLimited(path string) ([]byte, error) {
 		return nil, err
 	}
 	if len(data) > MaxFileSize {
-		return nil, fmt.Errorf("supera el máximo de %d bytes", MaxFileSize)
+		return nil, fmt.Errorf(i18n.T("it exceeds the maximum of %d bytes", "supera el máximo de %d bytes"), MaxFileSize)
 	}
 	return data, nil
 }
@@ -110,12 +113,13 @@ func readLimited(path string) ([]byte, error) {
 func syntaxDiagnostic(path string, err error) Diagnostic {
 	d := Diagnostic{
 		Code: CodeUnreadable, File: path,
-		Msg:  "YAML no válido: " + err.Error(),
-		Hint: "Revisa la sangría con espacios y los dos puntos tras cada clave.",
+		Msg: i18n.T("Invalid YAML: ", "YAML no válido: ") + err.Error(),
+		Hint: i18n.T("Check the indentation, with spaces, and the colon after each key.",
+			"Revisa la sangría con espacios y los dos puntos tras cada clave."),
 	}
 	if m := yamlLineRe.FindStringSubmatch(err.Error()); m != nil {
 		d.Line, _ = strconv.Atoi(m[1])
-		d.Msg = "YAML no válido: " + m[2]
+		d.Msg = i18n.T("Invalid YAML: ", "YAML no válido: ") + m[2]
 	}
 	return d
 }
@@ -132,8 +136,8 @@ func duplicateKeys(path string, n *yaml.Node, prefix string) Diagnostics {
 			if prev, ok := first[k.Value]; ok {
 				diags = append(diags, Diagnostic{
 					Code: CodeDuplicate, File: path, Line: k.Line, Col: k.Column,
-					Msg:  "Clave repetida: " + full,
-					Hint: fmt.Sprintf("Ya aparece en la línea %d, columna %d. Deja una sola.", prev.Line, prev.Column),
+					Msg:  i18n.T("Repeated key: ", "Clave repetida: ") + full,
+					Hint: fmt.Sprintf(i18n.T("It already appears at line %d, column %d. Keep only one.", "Ya aparece en la línea %d, columna %d. Deja una sola."), prev.Line, prev.Column),
 				})
 			} else {
 				first[k.Value] = k
@@ -156,19 +160,19 @@ func joinKey(prefix, key string) string {
 }
 
 func checkSchemaVersion(path string, root *yaml.Node) (Diagnostic, bool) {
-	hint := fmt.Sprintf("Versiones compatibles: %d.", SchemaVersion)
+	hint := fmt.Sprintf(i18n.T("Compatible versions: %d.", "Versiones compatibles: %d."), SchemaVersion)
 	key, val := MappingValue(root, "schema_version")
 	if val == nil {
 		return Diagnostic{
 			Code: CodeSchemaVersion, File: path, Line: root.Line, Col: root.Column,
-			Msg:  "Falta schema_version.",
-			Hint: fmt.Sprintf("Añade schema_version: %d al principio del archivo.", SchemaVersion),
+			Msg:  i18n.T("schema_version is missing.", "Falta schema_version."),
+			Hint: fmt.Sprintf(i18n.T("Add schema_version: %d at the beginning of the file.", "Añade schema_version: %d al principio del archivo."), SchemaVersion),
 		}, false
 	}
 	if val.Kind != yaml.ScalarNode || val.Tag != "!!int" {
 		return Diagnostic{
 			Code: CodeSchemaVersion, File: path, Line: val.Line, Col: val.Column,
-			Msg:  fmt.Sprintf("schema_version debe ser un número entero; se encontró %q.", val.Value),
+			Msg:  fmt.Sprintf(i18n.T("schema_version must be a whole number; found %q.", "schema_version debe ser un número entero; se encontró %q."), val.Value),
 			Hint: hint,
 		}, false
 	}
@@ -176,7 +180,8 @@ func checkSchemaVersion(path string, root *yaml.Node) (Diagnostic, bool) {
 	if err != nil || v != SchemaVersion {
 		return Diagnostic{
 			Code: CodeSchemaVersion, File: path, Line: key.Line, Col: val.Column,
-			Msg:  fmt.Sprintf("schema_version %s no es compatible con esta versión de client-ai.", val.Value),
+			Msg: fmt.Sprintf(i18n.T("schema_version %s is not compatible with this version of client-ai.",
+				"schema_version %s no es compatible con esta versión de client-ai."), val.Value),
 			Hint: hint,
 		}, false
 	}

@@ -14,7 +14,7 @@ func TestRoot(t *testing.T) {
 		wantOut  string
 		wantErr  string
 	}{
-		{name: "help", args: []string{"--help"}, wantCode: 0, wantOut: "client-ai prepara, limita y registra"},
+		{name: "help", args: []string{"--help"}, wantCode: 0, wantOut: "client-ai prepares, limits and records"},
 		{name: "no args shows help", args: nil, wantCode: 0, wantOut: "Usage:"},
 		{name: "version", args: []string{"--version"}, wantCode: 0, wantOut: "client-ai version "},
 		{name: "unknown command", args: []string{"nope"}, wantCode: 1, wantErr: "unknown command"},

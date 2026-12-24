@@ -45,6 +45,7 @@ func initAcme(t *testing.T, home string) core.Paths {
 		t.Fatalf("init: exit %d: %s", res.code, res.err)
 	}
 	paths, _ := core.NewPaths(filepath.Join(home, ".client-ai"))
+	appendFile(t, paths.ConfigFile(), "language: es\n")
 	if _, err := organization.Create(paths, "globex", "Globex", []string{"gitlab.com/globex/*"}); err != nil {
 		t.Fatal(err)
 	}

@@ -13,6 +13,7 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/3shu/client-ai/internal/core"
+	"github.com/3shu/client-ai/internal/i18n"
 	"github.com/3shu/client-ai/internal/project"
 	"github.com/3shu/client-ai/internal/storage"
 )
@@ -20,7 +21,7 @@ import (
 func newProjectCmd(d Deps) *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "project",
-		Short: "Registra y consulta proyectos",
+		Short: i18n.T("Register and see projects", "Registra y consulta proyectos"),
 		Args:  cobra.NoArgs,
 		RunE:  func(cmd *cobra.Command, _ []string) error { return cmd.Help() },
 	}
@@ -37,13 +38,18 @@ type addOptions struct {
 func newProjectAddCmd(d Deps) *cobra.Command {
 	var o addOptions
 	cmd := &cobra.Command{
-		Use:   "add <ruta> (--org <id> | --personal)",
-		Short: "Registra un repositorio Git en un ámbito",
-		Long: `Registra el repositorio Git que contiene <ruta> en projects/<id>.yaml y en la base de datos.
+		Use:   i18n.T("add <path> (--org <id> | --personal)", "add <ruta> (--org <id> | --personal)"),
+		Short: i18n.T("Register a Git repository in a scope", "Registra un repositorio Git en un ámbito"),
+		Long: i18n.T(`Registers the Git repository that contains <path> in projects/<id>.yaml and in the database.
+
+The scope is always given: --org <id> for a repository of an organization or --personal
+for your own. client-ai never assumes that a repository is personal. A personal repository
+whose remote belongs to an organization is rejected (ID-203).`,
+			`Registra el repositorio Git que contiene <ruta> en projects/<id>.yaml y en la base de datos.
 
 El ámbito se indica siempre: --org <id> para un repositorio de una organización o --personal
 para uno propio. client-ai nunca supone que un repositorio es personal. Un repositorio personal
-cuyo remote pertenece a una organización se rechaza (ID-203).`,
+cuyo remote pertenece a una organización se rechaza (ID-203).`),
 		Example: `  client-ai project add ~/src/my-app --personal
   client-ai project add . --org acme --id api`,
 		Args: cobra.ExactArgs(1),
@@ -52,9 +58,10 @@ cuyo remote pertenece a una organización se rechaza (ID-203).`,
 		},
 	}
 	f := cmd.Flags()
-	f.StringVar(&o.org, "org", "", "organización a la que pertenece el repositorio")
-	f.BoolVar(&o.personal, "personal", false, "el repositorio es personal")
-	f.StringVar(&o.id, "id", "", "identificador del proyecto (por defecto, el nombre de la carpeta)")
+	f.StringVar(&o.org, "org", "", i18n.T("organization the repository belongs to", "organización a la que pertenece el repositorio"))
+	f.BoolVar(&o.personal, "personal", false, i18n.T("the repository is personal", "el repositorio es personal"))
+	f.StringVar(&o.id, "id", "", i18n.T("identifier of the project (by default, the name of the folder)",
+		"identificador del proyecto (por defecto, el nombre de la carpeta)"))
 	return cmd
 }
 
@@ -63,7 +70,8 @@ func runProjectAdd(ctx context.Context, d Deps, out io.Writer, arg string, o add
 		ctx = context.Background()
 	}
 	if o.personal == (o.org != "") {
-		return errors.New("indica el ámbito con --org <id> o con --personal (solo uno); client-ai nunca supone que un repositorio es personal")
+		return errors.New(i18n.T("give the scope with --org <id> or with --personal (only one); client-ai never assumes that a repository is personal",
+			"indica el ámbito con --org <id> o con --personal (solo uno); client-ai nunca supone que un repositorio es personal"))
 	}
 	st, err := loadState(d)
 	if err != nil {
@@ -71,7 +79,7 @@ func runProjectAdd(ctx context.Context, d Deps, out io.Writer, arg string, o add
 	}
 	if o.org != "" {
 		if _, ok := st.org(o.org); !ok {
-			registered := "ninguna"
+			registered := i18n.T("none", "ninguna")
 			if len(st.orgs) > 0 {
 				ids := make([]string, len(st.orgs))
 				for i, x := range st.orgs {
@@ -79,14 +87,15 @@ func runProjectAdd(ctx context.Context, d Deps, out io.Writer, arg string, o add
 				}
 				registered = strings.Join(ids, ", ")
 			}
-			return fmt.Errorf("%s: la organización %s no existe; organizaciones registradas: %s. Créala con client-ai init --org %s",
+			return fmt.Errorf(i18n.T("%s: organization %s does not exist; registered organizations: %s. Create it with client-ai init --org %s",
+				"%s: la organización %s no existe; organizaciones registradas: %s. Créala con client-ai init --org %s"),
 				core.CodeUnknownOrganization, o.org, registered, o.org)
 		}
 	}
 
 	dir, err := filepath.Abs(arg)
 	if err != nil {
-		return fmt.Errorf("no se pudo resolver la ruta %s: %w", arg, err)
+		return fmt.Errorf(i18n.T("the path %s could not be resolved: %w", "no se pudo resolver la ruta %s: %w"), arg, err)
 	}
 	if expanded, err := project.ExpandPath(arg); err == nil {
 		dir = expanded
@@ -94,7 +103,8 @@ func runProjectAdd(ctx context.Context, d Deps, out io.Writer, arg string, o add
 	git := d.git()
 	top, err := git.TopLevel(ctx, dir)
 	if errors.Is(err, project.ErrNotRepository) {
-		return fmt.Errorf("%s no está dentro de un repositorio Git; client-ai registra repositorios", dir)
+		return fmt.Errorf(i18n.T("%s is not inside a Git repository; client-ai registers repositories",
+			"%s no está dentro de un repositorio Git; client-ai registra repositorios"), dir)
 	}
 	if err != nil {
 		return err
@@ -109,7 +119,8 @@ func runProjectAdd(ctx context.Context, d Deps, out io.Writer, arg string, o add
 	if raw != "" {
 		raw = project.StripCredentials(raw)
 		if remote, err = project.NormalizeRemote(raw); err != nil {
-			r.note("el remote origin (" + raw + ") no es un remote de red; el proyecto se identificará por su ruta.")
+			r.note(i18n.T("the origin remote ("+raw+") is not a network remote; the project will be identified by its path.",
+				"el remote origin ("+raw+") no es un remote de red; el proyecto se identificará por su ruta."))
 			raw = ""
 		}
 	}
@@ -117,20 +128,24 @@ func runProjectAdd(ctx context.Context, d Deps, out io.Writer, arg string, o add
 		owners := project.OrganizationsFor(remote, st.remotePatterns())
 		switch {
 		case o.personal && len(owners) > 0:
-			return fmt.Errorf("%s: el remote %s pertenece a la organización %s; un repositorio de una organización no puede registrarse como personal. Usa --org %s",
+			return fmt.Errorf(i18n.T("%s: the remote %s belongs to organization %s; a repository of an organization cannot be registered as personal. Use --org %s",
+				"%s: el remote %s pertenece a la organización %s; un repositorio de una organización no puede registrarse como personal. Usa --org %s"),
 				core.CodePersonalOrgRepo, remote, strings.Join(owners, ", "), owners[0])
 		case o.org != "" && len(owners) > 0 && !contains(owners, o.org):
-			return fmt.Errorf("el remote %s pertenece a la organización %s, no a %s; revisa --org",
+			return fmt.Errorf(i18n.T("the remote %s belongs to organization %s, not to %s; check --org",
+				"el remote %s pertenece a la organización %s, no a %s; revisa --org"),
 				remote, strings.Join(owners, ", "), o.org)
 		case o.org != "" && len(owners) == 0:
-			r.note(fmt.Sprintf("el remote %s no coincide con ningún patrón de %s; revisa organization.remotes si debería.", remote, o.org))
+			r.note(fmt.Sprintf(i18n.T("the remote %s matches no pattern of %s; check organization.remotes if it should.",
+				"el remote %s no coincide con ningún patrón de %s; revisa organization.remotes si debería."), remote, o.org))
 		}
 	}
 
 	id := o.id
 	if id == "" {
 		if id = project.SuggestID(top); id == "" {
-			return fmt.Errorf("no se pudo deducir un identificador de %s; indícalo con --id, por ejemplo --id my-app", filepath.Base(top))
+			return fmt.Errorf(i18n.T("no identifier could be derived from %s; give it with --id, for example --id my-app",
+				"no se pudo deducir un identificador de %s; indícalo con --id, por ejemplo --id my-app"), filepath.Base(top))
 		}
 	}
 	p, err := st.registry.Add(project.NewProject{ID: id, Path: top, Organization: o.org, RepositoryURL: raw})
@@ -139,10 +154,10 @@ func runProjectAdd(ctx context.Context, d Deps, out io.Writer, arg string, o add
 	}
 	if err := storeProject(ctx, st, p); err != nil {
 		os.Remove(p.File)
-		return fmt.Errorf("%w\nNo se registró el proyecto; %s no se creó", err, st.display(p.File))
+		return fmt.Errorf(i18n.T("%w\nThe project was not registered; %s was not created", "%w\nNo se registró el proyecto; %s no se creó"), err, st.display(p.File))
 	}
-	fmt.Fprintf(out, "Registrado %s (%s): %s\n", p.ID, p.Scope(), st.display(p.Path))
-	fmt.Fprintf(out, "Archivo    %s\n", st.display(p.File))
+	fmt.Fprintf(out, i18n.T("Registered %s (%s): %s\n", "Registrado %s (%s): %s\n"), p.ID, p.Scope(), st.display(p.Path))
+	fmt.Fprintf(out, i18n.T("File       %s\n", "Archivo    %s\n"), st.display(p.File))
 	if p.Remote != "" {
 		fmt.Fprintf(out, "Remote     %s\n", p.Remote)
 	}
@@ -184,7 +199,7 @@ func storeProject(ctx context.Context, st *state, p project.Project) error {
 func newProjectListCmd(d Deps) *cobra.Command {
 	return &cobra.Command{
 		Use:   "list",
-		Short: "Lista los proyectos registrados",
+		Short: i18n.T("List the registered projects", "Lista los proyectos registrados"),
 		Args:  cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			st, err := loadState(d)
@@ -194,10 +209,11 @@ func newProjectListCmd(d Deps) *cobra.Command {
 			out := cmd.OutOrStdout()
 			projects := st.registry.List()
 			if len(projects) == 0 {
-				fmt.Fprintln(out, "No hay proyectos registrados. Regístralos con client-ai project add <ruta> --org <id> | --personal.")
+				fmt.Fprintln(out, i18n.T("There are no registered projects. Register them with client-ai project add <path> --org <id> | --personal.",
+					"No hay proyectos registrados. Regístralos con client-ai project add <ruta> --org <id> | --personal."))
 			} else {
 				w := tabwriter.NewWriter(out, 0, 0, 2, ' ', 0)
-				fmt.Fprintln(w, "ID\tÁMBITO\tRUTA")
+				fmt.Fprintln(w, i18n.T("ID\tSCOPE\tPATH", "ID\tÁMBITO\tRUTA"))
 				for _, p := range projects {
 					fmt.Fprintf(w, "%s\t%s\t%s\n", p.ID, p.Scope(), st.display(p.Path))
 				}
@@ -212,7 +228,7 @@ func newProjectListCmd(d Deps) *cobra.Command {
 func newProjectInfoCmd(d Deps) *cobra.Command {
 	return &cobra.Command{
 		Use:   "info <id>",
-		Short: "Muestra los datos de un proyecto registrado",
+		Short: i18n.T("Show the data of a registered project", "Muestra los datos de un proyecto registrado"),
 		Args:  cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			st, err := loadState(d)
@@ -222,7 +238,7 @@ func newProjectInfoCmd(d Deps) *cobra.Command {
 			p, ok := st.registry.Get(args[0])
 			if !ok {
 				warnDiagnostics(cmd.ErrOrStderr(), st.diags)
-				return fmt.Errorf("el proyecto %s no está registrado; consulta client-ai project list", args[0])
+				return fmt.Errorf(i18n.T("project %s is not registered; see client-ai project list", "el proyecto %s no está registrado; consulta client-ai project list"), args[0])
 			}
 			w := tabwriter.NewWriter(cmd.OutOrStdout(), 0, 0, 2, ' ', 0)
 			row := func(k, v string) {
@@ -231,36 +247,36 @@ func newProjectInfoCmd(d Deps) *cobra.Command {
 				}
 			}
 			row("ID", p.ID)
-			row("Ámbito", p.Scope())
-			row("Ruta", st.display(p.Path))
+			row(i18n.T("Scope", "Ámbito"), p.Scope())
+			row(i18n.T("Path", "Ruta"), st.display(p.Path))
 			row("Remote", p.Remote)
 			if cfg, _ := core.LoadConfig(st.paths.ConfigFile()); cfg != nil {
 				if name, ok := cfg.Scopes[p.Scope()]; ok {
-					row("Instancia", name)
+					row(i18n.T("Instance", "Instancia"), name)
 				} else {
-					row("Instancia", "sin asignar en config.yaml")
+					row(i18n.T("Instance", "Instancia"), i18n.T("not assigned in config.yaml", "sin asignar en config.yaml"))
 				}
 			}
 			if p.Organization != "" {
 				if f, err := st.paths.ProfileFile(p.Organization); err == nil {
-					row("Perfil", st.display(f))
+					row(i18n.T("Profile", "Perfil"), st.display(f))
 				}
 			} else if f, err := st.paths.ProfileFile(core.PersonalScope); err == nil {
-				row("Perfil", st.display(f))
+				row(i18n.T("Profile", "Perfil"), st.display(f))
 			}
 			if p.Artifacts == "" {
-				row("Artefactos", "sin decidir: se pregunta con la primera tarea")
+				row(i18n.T("Artifacts", "Artefactos"), i18n.T("undecided: it is asked with the first task", "sin decidir: se pregunta con la primera tarea"))
 			} else {
-				row("Artefactos", p.Artifacts)
+				row(i18n.T("Artifacts", "Artefactos"), p.Artifacts)
 			}
-			row("Tipo", p.Type)
-			row("Lenguaje", p.Language)
-			row("Base de datos", p.Database)
-			row("Rama principal", p.DefaultBranch)
-			row("Riesgo", p.Risk)
-			row("Depende de", strings.Join(p.DependsOn, ", "))
-			row("Pruebas", p.TestCommand)
-			row("Archivo", st.display(p.File))
+			row(i18n.T("Type", "Tipo"), p.Type)
+			row(i18n.T("Language", "Lenguaje"), p.Language)
+			row(i18n.T("Database", "Base de datos"), p.Database)
+			row(i18n.T("Main branch", "Rama principal"), p.DefaultBranch)
+			row(i18n.T("Risk", "Riesgo"), p.Risk)
+			row(i18n.T("Depends on", "Depende de"), strings.Join(p.DependsOn, ", "))
+			row(i18n.T("Tests", "Pruebas"), p.TestCommand)
+			row(i18n.T("File", "Archivo"), st.display(p.File))
 			w.Flush()
 			warnDiagnostics(cmd.ErrOrStderr(), st.diags)
 			return nil
@@ -274,7 +290,8 @@ func warnDiagnostics(w io.Writer, diags core.Diagnostics) {
 	if len(diags) == 0 {
 		return
 	}
-	fmt.Fprintf(w, "Aviso: hay %d problemas en la configuración; algunos proyectos pueden faltar. Revísalos con client-ai config validate.\n", len(diags))
+	fmt.Fprintf(w, i18n.T("Warning: there are %d problems in the configuration; some projects may be missing. Check them with client-ai config validate.\n",
+		"Aviso: hay %d problemas en la configuración; algunos proyectos pueden faltar. Revísalos con client-ai config validate.\n"), len(diags))
 }
 
 func contains(list []string, s string) bool {

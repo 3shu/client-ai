@@ -36,8 +36,8 @@ var reportOnly = []string{"session-start", "user-prompt-submit", "post-tool-use"
 // action; exit 1 only reports, and the session goes on.
 func newHookCmd(d Deps) *cobra.Command {
 	return &cobra.Command{
-		Use:    "hook <evento> <sesión>",
-		Short:  "Uso interno: los hooks de una sesión abierta con start",
+		Use:    i18n.T("hook <event> <session>", "hook <evento> <sesión>"),
+		Short:  i18n.T("Internal use: the hooks of a session opened with start", "Uso interno: los hooks de una sesión abierta con start"),
 		Hidden: true,
 		Args:   cobra.ExactArgs(2),
 		RunE: func(cmd *cobra.Command, args []string) error {
@@ -63,14 +63,14 @@ func runHook(d Deps, event, id string, out, errOut io.Writer) error {
 	}
 	data, err := os.ReadFile(file)
 	if err != nil {
-		return fmt.Errorf("no se puede leer el estado de la sesión: %w", err)
+		return fmt.Errorf(i18n.T("the state of the session cannot be read: %w", "no se puede leer el estado de la sesión: %w"), err)
 	}
 	var state hookState
 	if err := json.Unmarshal(data, &state); err != nil {
-		return fmt.Errorf("el estado de la sesión no es válido: %w", err)
+		return fmt.Errorf(i18n.T("the state of the session is not valid: %w", "el estado de la sesión no es válido: %w"), err)
 	}
 	if d.In == nil {
-		return errors.New("el hook no recibió datos")
+		return errors.New(i18n.T("the hook received no data", "el hook no recibió datos"))
 	}
 	input, err := io.ReadAll(io.LimitReader(d.In, maxHookInput))
 	if err != nil {
@@ -98,7 +98,7 @@ func runHook(d Deps, event, id string, out, errOut io.Writer) error {
 		return hookStop(d, paths, state, id, input)
 	}
 	if !slices.Contains(reportOnly, event) {
-		return fmt.Errorf("evento desconocido: %s", event)
+		return fmt.Errorf(i18n.T("unknown event: %s", "evento desconocido: %s"), event)
 	}
 	store, err := openSessionStore(paths)
 	if err != nil {
@@ -211,10 +211,10 @@ func hookStop(d Deps, paths core.Paths, state hookState, id string, input []byte
 		Message *string `json:"last_assistant_message"`
 	}
 	if err := json.Unmarshal(input, &in); err != nil {
-		return fmt.Errorf("entrada ilegible: %w", err)
+		return fmt.Errorf(i18n.T("unreadable input: %w", "entrada ilegible: %w"), err)
 	}
 	if in.Message == nil {
-		return errors.New("la entrada no trae el último mensaje; el resumen no se actualiza")
+		return errors.New(i18n.T("the input lacks the last message; the summary is not updated", "la entrada no trae el último mensaje; el resumen no se actualiza"))
 	}
 	found, secrets, rest := memory.Parse(*in.Message)
 	// The summary first, and a failure of one does not stop the other.
@@ -235,7 +235,7 @@ func saveProposals(d Deps, paths core.Paths, id string, found []memory.Proposal,
 		}
 	}
 	if secrets > 0 {
-		err = errors.Join(err, fmt.Errorf("memorias descartadas por contener un secreto: %d", secrets))
+		err = errors.Join(err, fmt.Errorf(i18n.T("memories discarded because they contain a secret: %d", "memorias descartadas por contener un secreto: %d"), secrets))
 	}
 	return err
 }

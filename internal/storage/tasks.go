@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"time"
 
+	"github.com/3shu/client-ai/internal/i18n"
 	"github.com/3shu/client-ai/internal/orchestrator"
 )
 
@@ -52,14 +53,14 @@ func (c *Check) Valid(tree string, testsRequired bool) bool {
 }
 
 // ErrNoTask means the project has no task with that number.
-var ErrNoTask = errors.New("no hay una tarea con ese número en este proyecto")
+var ErrNoTask error = i18n.Error{En: "there is no task with that number in this project", Es: "no hay una tarea con ese número en este proyecto"}
 
 // CreateTask stores a new task. document chooses its document, given which
 // ones other tasks of the project already have.
 func (s *Store) CreateTask(ctx context.Context, scope, project, text string, p orchestrator.Profile, branch string, at time.Time,
 	document func(taken func(string) bool) string) (Task, error) {
 	x := Task{Text: text, State: TaskOpen, Profile: p, Branch: branch, UsedAt: at}
-	err := s.inTx(ctx, "guardar la tarea", func(tx *sql.Tx) error {
+	err := s.inTx(ctx, i18n.T("save the task", "guardar la tarea"), func(tx *sql.Tx) error {
 		var failed error
 		x.Document = document(func(path string) bool {
 			var n int
@@ -105,7 +106,7 @@ type querier interface {
 func (s *Store) tasks(ctx context.Context, q querier, query string, args ...any) (out []Task, err error) {
 	defer func() {
 		if err != nil {
-			err = fmt.Errorf("no se pudieron leer las tareas en %s: %w", s.path, err)
+			err = fmt.Errorf(i18n.T("the tasks in %s could not be read: %w", "no se pudieron leer las tareas en %s: %w"), s.path, err)
 		}
 	}()
 	rows, err := q.QueryContext(ctx, query, args...)
@@ -144,14 +145,14 @@ func openTask(res sql.Result, err error) error {
 		return err
 	}
 	if n, err := res.RowsAffected(); err != nil || n != 1 {
-		return errors.Join(errors.New("la tarea no está abierta en este proyecto"), err)
+		return errors.Join(errors.New(i18n.T("the task is not open in this project", "la tarea no está abierta en este proyecto")), err)
 	}
 	return nil
 }
 
 // LeaveTask notes the branch of a session of the task that ends.
 func (s *Store) LeaveTask(ctx context.Context, scope, project string, id int64, branch string, at time.Time) error {
-	return s.inTx(ctx, "actualizar la tarea", func(tx *sql.Tx) error {
+	return s.inTx(ctx, i18n.T("update the task", "actualizar la tarea"), func(tx *sql.Tx) error {
 		return openTask(tx.ExecContext(ctx, `UPDATE tasks SET branch = ?, used_at = ?`+ofOpenTask, branch, stamp(at), id, scope, project))
 	})
 }
@@ -162,7 +163,7 @@ func (s *Store) AddCheck(ctx context.Context, scope, project string, id int64, c
 	if c.Manual {
 		kind = "manual"
 	}
-	return s.inTx(ctx, "guardar la verificación", func(tx *sql.Tx) error {
+	return s.inTx(ctx, i18n.T("save the verification", "guardar la verificación"), func(tx *sql.Tx) error {
 		return openTask(tx.ExecContext(ctx, `INSERT INTO task_checks (task_id, kind, text, exit_code, duration_ms, head, tree, created_at)
 			SELECT id, ?, ?, ?, ?, ?, ?, ? FROM tasks`+ofOpenTask,
 			kind, c.Text, c.ExitCode, c.Duration.Milliseconds(), c.Head, c.Tree, stamp(c.At), id, scope, project))
@@ -172,7 +173,7 @@ func (s *Store) AddCheck(ctx context.Context, scope, project string, id int64, c
 // CloseTask closes a task only if its last check is valid for the code whose
 // fingerprint is tree.
 func (s *Store) CloseTask(ctx context.Context, scope, project string, id int64, at time.Time, tree string, testsRequired bool) error {
-	return s.inTx(ctx, "cerrar la tarea", func(tx *sql.Tx) error {
+	return s.inTx(ctx, i18n.T("close the task", "cerrar la tarea"), func(tx *sql.Tx) error {
 		l, err := s.tasks(ctx, tx, selectTasks+` AND t.id = ?`, scope, project, id)
 		if err != nil {
 			return err
@@ -181,7 +182,7 @@ func (s *Store) CloseTask(ctx context.Context, scope, project string, id int64, 
 			return ErrNoTask
 		}
 		if !l[0].Check.Valid(tree, testsRequired) {
-			return errors.New("no tiene una verificación vigente del código actual")
+			return errors.New(i18n.T("it has no current verification of the present code", "no tiene una verificación vigente del código actual"))
 		}
 		return openTask(tx.ExecContext(ctx, `UPDATE tasks SET state = 'closed', ended_at = ?`+ofOpenTask, stamp(at), id, scope, project))
 	})
@@ -189,7 +190,7 @@ func (s *Store) CloseTask(ctx context.Context, scope, project string, id int64, 
 
 // DropTask gives up a task. Its document stays.
 func (s *Store) DropTask(ctx context.Context, scope, project string, id int64, at time.Time) error {
-	return s.inTx(ctx, "descartar la tarea", func(tx *sql.Tx) error {
+	return s.inTx(ctx, i18n.T("drop the task", "descartar la tarea"), func(tx *sql.Tx) error {
 		return openTask(tx.ExecContext(ctx, `UPDATE tasks SET state = 'dropped', ended_at = ?`+ofOpenTask, stamp(at), id, scope, project))
 	})
 }

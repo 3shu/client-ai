@@ -111,15 +111,17 @@ func LoadConfig(path string) (*Config, Diagnostics) {
 		case "logs":
 			l.logs(c, v)
 		case "policy", "preferences", "conventions":
-			l.add(CodeWrongPlace, k, "config.yaml solo guarda ajustes de la instalación; no admite "+k.Value+".",
-				"Escríbelo en profiles/<perfil>.yaml, en organizations/<id>/ o en projects/<id>.yaml.")
+			l.add(CodeWrongPlace, k, i18n.T("config.yaml only holds settings of the installation; it does not accept ",
+				"config.yaml solo guarda ajustes de la instalación; no admite ")+k.Value+".",
+				i18n.T("Write it in profiles/<profile>.yaml, in organizations/<id>/ or in projects/<id>.yaml.",
+					"Escríbelo en profiles/<perfil>.yaml, en organizations/<id>/ o en projects/<id>.yaml."))
 		default:
 			l.unknown(k, "", configTopKeys)
 		}
 	}
 	if !hasClaude {
-		l.add(CodeMissingField, root, "Falta el bloque claude.",
-			"Registra las instancias de Claude Code con client-ai init.")
+		l.add(CodeMissingField, root, i18n.T("The claude block is missing.", "Falta el bloque claude."),
+			i18n.T("Register the Claude Code instances with client-ai init.", "Registra las instancias de Claude Code con client-ai init."))
 	}
 	return c, l.diags
 }
@@ -132,8 +134,9 @@ func (c *Config) CheckOrganizations(orgIDs []string) Diagnostics {
 	for _, id := range orgIDs {
 		known[id] = true
 		if _, ok := c.Scopes[id]; !ok && c.scopesNode != nil {
-			l.add(CodeMissingField, c.scopesNode, "Falta claude.scopes."+id+": la organización "+id+" no tiene instancia de Claude Code.",
-				"Asígnale su propia instancia, por ejemplo "+id+": work.")
+			l.add(CodeMissingField, c.scopesNode, i18n.T("claude.scopes."+id+" is missing: organization "+id+" has no Claude Code instance.",
+				"Falta claude.scopes."+id+": la organización "+id+" no tiene instancia de Claude Code."),
+				i18n.T("Assign it its own instance, for example ", "Asígnale su propia instancia, por ejemplo ")+id+": work.")
 		}
 	}
 	scopes := make([]string, 0, len(c.scopeKeys))
@@ -145,12 +148,12 @@ func (c *Config) CheckOrganizations(orgIDs []string) Diagnostics {
 		if s == PersonalScope || known[s] {
 			continue
 		}
-		registered := "ninguna"
+		registered := i18n.T("none", "ninguna")
 		if len(orgIDs) > 0 {
 			registered = strings.Join(orgIDs, ", ")
 		}
-		l.add(CodeInvalidValue, c.scopeKeys[s], "claude.scopes."+s+": la organización "+s+" no existe.",
-			"Organizaciones registradas: "+registered+".")
+		l.add(CodeInvalidValue, c.scopeKeys[s], i18n.T("claude.scopes."+s+": organization "+s+" does not exist.", "claude.scopes."+s+": la organización "+s+" no existe."),
+			i18n.T("Registered organizations: ", "Organizaciones registradas: ")+registered+".")
 	}
 	return l.diags
 }
@@ -169,20 +172,20 @@ func (l *configLoader) unknown(k *yaml.Node, prefix string, valid []string) {
 	if prefix != "" {
 		full = prefix + "." + k.Value
 	}
-	hint := "Claves válidas: " + strings.Join(valid, ", ") + "."
+	hint := i18n.T("Valid keys: ", "Claves válidas: ") + strings.Join(valid, ", ") + "."
 	if s := Suggest(k.Value, valid); s != "" {
-		hint = fmt.Sprintf("¿Quisiste decir %s?", s)
+		hint = fmt.Sprintf(i18n.T("Did you mean %s?", "¿Quisiste decir %s?"), s)
 	}
-	l.add(CodeUnknownKey, k, "Clave desconocida: "+full, hint)
+	l.add(CodeUnknownKey, k, i18n.T("Unknown key: ", "Clave desconocida: ")+full, hint)
 }
 
 func (l *configLoader) mapping(full string, n *yaml.Node) bool {
 	if n.Kind == yaml.ScalarNode && n.Tag == "!!null" {
-		l.add(CodeInvalidValue, n, full+" no admite un valor nulo.", "Escribe sus claves debajo, con sangría.")
+		l.add(CodeInvalidValue, n, full+i18n.T(" does not accept a null value.", " no admite un valor nulo."), i18n.T("Write its keys below it, indented.", "Escribe sus claves debajo, con sangría."))
 		return false
 	}
 	if n.Kind != yaml.MappingNode {
-		l.add(CodeInvalidValue, n, full+" debe ser un mapa de claves.", "Escribe sus claves debajo, con sangría.")
+		l.add(CodeInvalidValue, n, full+i18n.T(" must be a mapping of keys.", " debe ser un mapa de claves."), i18n.T("Write its keys below it, indented.", "Escribe sus claves debajo, con sangría."))
 		return false
 	}
 	return true
@@ -207,10 +210,11 @@ func (l *configLoader) claude(c *Config, n *yaml.Node) {
 		}
 	}
 	if instances == nil {
-		l.add(CodeMissingField, n, "Falta claude.instances.", "Registra al menos la instancia personal y la de trabajo.")
+		l.add(CodeMissingField, n, i18n.T("claude.instances is missing.", "Falta claude.instances."), i18n.T("Register at least the personal instance and the work one.", "Registra al menos la instancia personal y la de trabajo."))
 	}
 	if scopes == nil {
-		l.add(CodeMissingField, n, "Falta claude.scopes.", "Asigna una instancia a cada ámbito, por ejemplo personal: personal.")
+		l.add(CodeMissingField, n, i18n.T("claude.scopes is missing.", "Falta claude.scopes."), i18n.T("Assign an instance to each scope, for example personal: personal.",
+			"Asigna una instancia a cada ámbito, por ejemplo personal: personal."))
 	} else {
 		l.scopes(c, scopes)
 	}
@@ -221,7 +225,7 @@ func (l *configLoader) instances(c *Config, n *yaml.Node) {
 		return
 	}
 	if len(n.Content) == 0 {
-		l.add(CodeMissingField, n, "claude.instances está vacío.", "Registra al menos la instancia personal y la de trabajo.")
+		l.add(CodeMissingField, n, i18n.T("claude.instances is empty.", "claude.instances está vacío."), i18n.T("Register at least the personal instance and the work one.", "Registra al menos la instancia personal y la de trabajo."))
 		return
 	}
 	home, homeErr := platform.HomeDir()
@@ -234,8 +238,9 @@ func (l *configLoader) instances(c *Config, n *yaml.Node) {
 		k, v := n.Content[i], n.Content[i+1]
 		full := "claude.instances." + k.Value
 		if err := ValidateID(k.Value); err != nil {
-			l.add(CodeInvalidValue, k, "Nombre de instancia no válido: "+k.Value,
-				"Usa minúsculas, números y guiones, por ejemplo personal o work.")
+			l.add(CodeInvalidValue, k, i18n.T("Invalid instance name: ", "Nombre de instancia no válido: ")+k.Value,
+				i18n.T("Use lowercase letters, numbers and hyphens, for example personal or work.",
+					"Usa minúsculas, números y guiones, por ejemplo personal o work."))
 			continue
 		}
 		if !l.mapping(full, v) {
@@ -263,8 +268,8 @@ func (l *configLoader) instances(c *Config, n *yaml.Node) {
 			}
 		}
 		if !hasExec {
-			l.add(CodeMissingField, k, "Falta el campo obligatorio "+full+".executable.",
-				"Escribe la ruta absoluta del ejecutable de Claude Code.")
+			l.add(CodeMissingField, k, i18n.T("The required field "+full+".executable is missing.", "Falta el campo obligatorio "+full+".executable."),
+				i18n.T("Write the absolute path of the Claude Code executable.", "Escribe la ruta absoluta del ejecutable de Claude Code."))
 		}
 		c.Instances[inst.Name] = inst
 
@@ -285,8 +290,9 @@ func (l *configLoader) instances(c *Config, n *yaml.Node) {
 				at = dirNode
 			}
 			l.add(CodeDuplicate, at,
-				fmt.Sprintf("Las instancias %s y %s usan el mismo directorio de configuración: %s", prev.instance, inst.Name, dir),
-				"Cada ámbito necesita su propia instancia: usa un config_dir distinto en cada una.")
+				fmt.Sprintf(i18n.T("Instances %s and %s use the same configuration directory: %s", "Las instancias %s y %s usan el mismo directorio de configuración: %s"), prev.instance, inst.Name, dir),
+				i18n.T("Each scope needs its own instance: use a different config_dir in each one.",
+					"Cada ámbito necesita su propia instancia: usa un config_dir distinto en cada una."))
 			continue
 		}
 		dirs[platform.PathKey(dir)] = seenDir{instance: inst.Name}
@@ -296,17 +302,18 @@ func (l *configLoader) instances(c *Config, n *yaml.Node) {
 // absPath checks that n is an absolute path written in full.
 func (l *configLoader) absPath(full string, n *yaml.Node) (string, bool) {
 	if n.Kind != yaml.ScalarNode || n.Tag != "!!str" || strings.TrimSpace(n.Value) == "" {
-		l.add(CodeInvalidValue, n, full+" debe ser una ruta absoluta.", "Escribe la ruta completa, por ejemplo /usr/local/bin/claude.")
+		l.add(CodeInvalidValue, n, full+i18n.T(" must be an absolute path.", " debe ser una ruta absoluta."), i18n.T("Write the full path, for example /usr/local/bin/claude.", "Escribe la ruta completa, por ejemplo /usr/local/bin/claude."))
 		return "", false
 	}
 	if strings.HasPrefix(n.Value, "~") {
-		l.add(CodeInvalidValue, n, full+" usa ~: "+security.Redact(n.Value),
-			"Escribe la ruta completa, sin ~. Un programa no expande ~ como la shell.")
+		l.add(CodeInvalidValue, n, full+i18n.T(" uses ~: ", " usa ~: ")+security.Redact(n.Value),
+			i18n.T("Write the full path, without ~. A program does not expand ~ as the shell does.",
+				"Escribe la ruta completa, sin ~. Un programa no expande ~ como la shell."))
 		return "", false
 	}
 	if !filepath.IsAbs(n.Value) {
-		l.add(CodeInvalidValue, n, full+" no es una ruta absoluta: "+security.Redact(n.Value),
-			"Escribe la ruta completa desde la raíz.")
+		l.add(CodeInvalidValue, n, full+i18n.T(" is not an absolute path: ", " no es una ruta absoluta: ")+security.Redact(n.Value),
+			i18n.T("Write the full path from the root.", "Escribe la ruta completa desde la raíz."))
 		return "", false
 	}
 	return filepath.Clean(n.Value), true
@@ -316,13 +323,14 @@ func (l *configLoader) checkExecutable(full string, n *yaml.Node, p string) {
 	info, err := os.Stat(p)
 	switch {
 	case errors.Is(err, fs.ErrNotExist):
-		l.add(CodeInvalidValue, n, full+": el ejecutable no existe: "+p,
-			"Comprueba la ruta con `type claude` o `which claude`.")
+		l.add(CodeInvalidValue, n, full+i18n.T(": the executable does not exist: ", ": el ejecutable no existe: ")+p,
+			i18n.T("Check the path with `type claude` or `which claude`.", "Comprueba la ruta con `type claude` o `which claude`."))
 	case err != nil:
-		l.add(CodeInvalidValue, n, full+": no se puede comprobar el ejecutable: "+err.Error(), "Revisa los permisos de la ruta.")
+		l.add(CodeInvalidValue, n, full+i18n.T(": the executable cannot be checked: ", ": no se puede comprobar el ejecutable: ")+err.Error(), i18n.T("Check the permissions of the path.", "Revisa los permisos de la ruta."))
 	case !platform.IsExecutable(p, info):
-		l.add(CodeInvalidValue, n, full+": no es un archivo ejecutable: "+p,
-			"Indica el ejecutable de Claude Code, no una carpeta ni un archivo sin permiso de ejecución.")
+		l.add(CodeInvalidValue, n, full+i18n.T(": it is not an executable file: ", ": no es un archivo ejecutable: ")+p,
+			i18n.T("Give the Claude Code executable, not a folder or a file without execute permission.",
+				"Indica el ejecutable de Claude Code, no una carpeta ni un archivo sin permiso de ejecución."))
 	}
 }
 
@@ -330,14 +338,15 @@ func (l *configLoader) checkDir(full string, n *yaml.Node, p string) bool {
 	info, err := os.Stat(p)
 	switch {
 	case errors.Is(err, fs.ErrNotExist):
-		l.add(CodeInvalidValue, n, full+": el directorio no existe: "+p,
-			"Abre esa instancia de Claude Code una vez para crearlo, o corrige la ruta. Compárala con `claude auth status`.")
+		l.add(CodeInvalidValue, n, full+i18n.T(": the directory does not exist: ", ": el directorio no existe: ")+p,
+			i18n.T("Open that Claude Code instance once to create it, or correct the path. Compare it with `claude auth status`.",
+				"Abre esa instancia de Claude Code una vez para crearlo, o corrige la ruta. Compárala con `claude auth status`."))
 		return false
 	case err != nil:
-		l.add(CodeInvalidValue, n, full+": no se puede comprobar el directorio: "+err.Error(), "Revisa los permisos de la ruta.")
+		l.add(CodeInvalidValue, n, full+i18n.T(": the directory cannot be checked: ", ": no se puede comprobar el directorio: ")+err.Error(), i18n.T("Check the permissions of the path.", "Revisa los permisos de la ruta."))
 		return false
 	case !info.IsDir():
-		l.add(CodeInvalidValue, n, full+": no es un directorio: "+p, "Indica el directorio de configuración de esa instancia.")
+		l.add(CodeInvalidValue, n, full+i18n.T(": it is not a directory: ", ": no es un directorio: ")+p, i18n.T("Give the configuration directory of that instance.", "Indica el directorio de configuración de esa instancia."))
 		return false
 	}
 	return true
@@ -358,28 +367,30 @@ func (l *configLoader) scopes(c *Config, n *yaml.Node) {
 		k, v := n.Content[i], n.Content[i+1]
 		full := "claude.scopes." + k.Value
 		if err := ValidateID(k.Value); err != nil {
-			l.add(CodeInvalidValue, k, "Ámbito no válido: "+k.Value, "Usa personal o el identificador de una organización.")
+			l.add(CodeInvalidValue, k, i18n.T("Invalid scope: ", "Ámbito no válido: ")+k.Value, i18n.T("Use personal or the identifier of an organization.", "Usa personal o el identificador de una organización."))
 			continue
 		}
 		c.scopeKeys[k.Value] = k
 		if v.Kind != yaml.ScalarNode || v.Tag != "!!str" {
-			l.add(CodeInvalidValue, v, full+" debe ser el nombre de una instancia.", "Instancias registradas: "+strings.Join(names, ", ")+".")
+			l.add(CodeInvalidValue, v, full+i18n.T(" must be the name of an instance.", " debe ser el nombre de una instancia."), i18n.T("Registered instances: ", "Instancias registradas: ")+strings.Join(names, ", ")+".")
 			continue
 		}
 		if _, ok := c.Instances[v.Value]; !ok {
-			l.add(CodeInvalidValue, v, full+": la instancia "+v.Value+" no existe.", "Instancias registradas: "+strings.Join(names, ", ")+".")
+			l.add(CodeInvalidValue, v, i18n.T(full+": instance "+v.Value+" does not exist.", full+": la instancia "+v.Value+" no existe."), i18n.T("Registered instances: ", "Instancias registradas: ")+strings.Join(names, ", ")+".")
 			continue
 		}
 		if prev, ok := usedBy[v.Value]; ok {
-			l.add(CodeDuplicate, v, fmt.Sprintf("Los ámbitos %s y %s usan la misma instancia: %s", prev, k.Value, v.Value),
-				"Cada ámbito usa su propia instancia de Claude Code; nada se comparte entre ellos.")
+			l.add(CodeDuplicate, v, fmt.Sprintf(i18n.T("Scopes %s and %s use the same instance: %s", "Los ámbitos %s y %s usan la misma instancia: %s"), prev, k.Value, v.Value),
+				i18n.T("Each scope uses its own Claude Code instance; nothing is shared between them.",
+					"Cada ámbito usa su propia instancia de Claude Code; nada se comparte entre ellos."))
 			continue
 		}
 		usedBy[v.Value] = k.Value
 		c.Scopes[k.Value] = v.Value
 	}
 	if _, ok := c.scopeKeys[PersonalScope]; !ok {
-		l.add(CodeMissingField, n, "Falta claude.scopes.personal.", "Asigna la instancia personal, por ejemplo personal: personal.")
+		l.add(CodeMissingField, n, i18n.T("claude.scopes.personal is missing.", "Falta claude.scopes.personal."), i18n.T("Assign the personal instance, for example personal: personal.",
+			"Asigna la instancia personal, por ejemplo personal: personal."))
 	}
 }
 
@@ -441,7 +452,7 @@ func (l *configLoader) logs(c *Config, n *yaml.Node) {
 		}
 		d, err := strconv.Atoi(v.Value)
 		if v.Kind != yaml.ScalarNode || v.Tag != "!!int" || err != nil || d < 1 {
-			l.add(CodeInvalidValue, v, "Valor no admitido en logs.retention_days: "+security.Redact(v.Value), "Un número entero de días, 1 o más.")
+			l.add(CodeInvalidValue, v, i18n.T("Invalid value in logs.retention_days: ", "Valor no admitido en logs.retention_days: ")+security.Redact(v.Value), i18n.T("A whole number of days, 1 or more.", "Un número entero de días, 1 o más."))
 			continue
 		}
 		c.LogRetentionDays = d

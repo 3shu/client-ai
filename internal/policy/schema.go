@@ -25,17 +25,17 @@ const (
 func (l Layer) Name() string {
 	switch l {
 	case LayerProduct:
-		return "producto"
+		return i18n.T("product", "producto")
 	case LayerProfile:
-		return "perfil"
+		return i18n.T("profile", "perfil")
 	case LayerOrganization:
-		return "organización"
+		return i18n.T("organization", "organización")
 	case LayerProject:
-		return "repositorio"
+		return i18n.T("repository", "repositorio")
 	case LayerTask:
-		return "tarea"
+		return i18n.T("task", "tarea")
 	}
-	return "desconocida"
+	return i18n.T("unknown", "desconocida")
 }
 
 // Block names in a layer file.

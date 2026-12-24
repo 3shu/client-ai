@@ -22,6 +22,8 @@ import (
 	"runtime"
 	"strings"
 	"testing"
+
+	"github.com/3shu/client-ai/internal/i18n"
 )
 
 const fakeClaudePkg = "github.com/3shu/client-ai/internal/testenv/fakeclaude"
@@ -48,12 +50,14 @@ var state struct {
 	logFile    string
 }
 
-// Main isolates the process environment, runs the tests and exits.
+// Main isolates the process environment, runs the tests and exits. They expect
+// the texts in Spanish; a command chooses its own language, English by default.
 func Main(m *testing.M) {
 	if err := setup(); err != nil {
 		fmt.Fprintf(os.Stderr, "testenv: %v\n", err)
 		os.Exit(2)
 	}
+	i18n.Set(i18n.Spanish)
 	code := m.Run()
 	if err := os.RemoveAll(state.root); err != nil {
 		fmt.Fprintf(os.Stderr, "testenv: remove %s: %v\n", state.root, err)

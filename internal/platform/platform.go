@@ -10,6 +10,8 @@ import (
 	"path/filepath"
 	"sort"
 	"strings"
+
+	"github.com/3shu/client-ai/internal/i18n"
 )
 
 const (
@@ -26,10 +28,10 @@ const (
 func HomeDir() (string, error) {
 	home, err := os.UserHomeDir()
 	if err != nil {
-		return "", fmt.Errorf("cannot find the home directory; set HOME (or USERPROFILE on Windows): %w", err)
+		return "", fmt.Errorf(i18n.T("cannot find the home directory; set HOME (or USERPROFILE on Windows): %w", "no se encuentra la carpeta personal; define HOME (o USERPROFILE en Windows): %w"), err)
 	}
 	if !filepath.IsAbs(home) {
-		return "", fmt.Errorf("home directory %q is not an absolute path; fix HOME (or USERPROFILE on Windows)", home)
+		return "", fmt.Errorf(i18n.T("home directory %q is not an absolute path; fix HOME (or USERPROFILE on Windows)", "la carpeta personal %q no es una ruta absoluta; corrige HOME (o USERPROFILE en Windows)"), home)
 	}
 	return filepath.Clean(home), nil
 }
@@ -87,7 +89,7 @@ func MkdirPrivate(dir string) error {
 	}
 	if err := restrict(dir); err != nil {
 		os.Remove(dir)
-		return fmt.Errorf("could not restrict access to %s: %w", dir, err)
+		return fmt.Errorf(i18n.T("could not restrict access to %s: %w", "no se pudo restringir el acceso a %s: %w"), dir, err)
 	}
 	return nil
 }
@@ -104,11 +106,11 @@ func CheckPrivate(root string) ([]Finding, error) {
 	var out []Finding
 	err := filepath.WalkDir(root, func(p string, e fs.DirEntry, err error) error {
 		if err != nil {
-			out = append(out, Finding{Path: p, Detail: "no se puede leer"})
+			out = append(out, Finding{Path: p, Detail: i18n.T("it cannot be read", "no se puede leer")})
 			return nil
 		}
 		if detail, open, err := openTo(p, e); err != nil {
-			out = append(out, Finding{Path: p, Detail: "no se pueden leer los permisos: " + err.Error()})
+			out = append(out, Finding{Path: p, Detail: i18n.T("the permissions cannot be read: ", "no se pueden leer los permisos: ") + err.Error()})
 		} else if open {
 			out = append(out, Finding{Path: p, Detail: detail})
 		}

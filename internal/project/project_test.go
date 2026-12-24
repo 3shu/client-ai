@@ -288,7 +288,7 @@ func TestAdd(t *testing.T) {
 		{"same path", NewProject{ID: "other", Path: e.repo("repo-a")}, "CFG-005", false},
 		{"same path with other case", NewProject{ID: "other", Path: e.repo("REPO-A")}, "CFG-005", true},
 		{"unknown organization", NewProject{ID: "other", Path: e.repo("repo-c"), Organization: "globex"}, "POL-101", false},
-		{"invalid id", NewProject{ID: "Other", Path: e.repo("repo-c")}, "invalid identifier", false},
+		{"invalid id", NewProject{ID: "Other", Path: e.repo("repo-c")}, "identificador no válido", false},
 		{"relative path", NewProject{ID: "other", Path: "repos/repo-c"}, "no es absoluta", false},
 		{"local remote", NewProject{ID: "other", Path: e.repo("repo-c"), RepositoryURL: "/srv/git/x"}, "remote", false},
 	}

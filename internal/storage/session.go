@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"time"
 
+	"github.com/3shu/client-ai/internal/i18n"
 	"github.com/3shu/client-ai/internal/orchestrator"
 )
 
@@ -40,7 +41,7 @@ type Event struct {
 
 // BeginSession records a session and its first events in one transaction.
 func (s *Store) BeginSession(ctx context.Context, x Session, events ...Event) error {
-	return s.inTx(ctx, "registrar la sesión "+x.ID, func(tx *sql.Tx) error {
+	return s.inTx(ctx, i18n.T("record session ", "registrar la sesión ")+x.ID, func(tx *sql.Tx) error {
 		var task any
 		if x.Task != 0 {
 			task = x.Task
@@ -61,13 +62,13 @@ func (s *Store) BeginSession(ctx context.Context, x Session, events ...Event) er
 
 // EndSession closes a session that is still open.
 func (s *Store) EndSession(ctx context.Context, id string, at time.Time, exitCode int) error {
-	return s.inTx(ctx, "cerrar la sesión "+id, func(tx *sql.Tx) error {
+	return s.inTx(ctx, i18n.T("close session ", "cerrar la sesión ")+id, func(tx *sql.Tx) error {
 		res, err := tx.ExecContext(ctx, `UPDATE sessions SET ended_at = ?, exit_code = ? WHERE id = ? AND ended_at IS NULL`, stamp(at), exitCode, id)
 		if err != nil {
 			return err
 		}
 		if n, err := res.RowsAffected(); err != nil || n != 1 {
-			return errors.Join(errors.New("no hay una sesión abierta con ese id"), err)
+			return errors.Join(errors.New(i18n.T("there is no open session with that id", "no hay una sesión abierta con ese id")), err)
 		}
 		return audit(ctx, tx, id, at, Event{AuditSessionEnd, map[string]int{"exit_code": exitCode}})
 	})
@@ -94,7 +95,7 @@ func (s *Store) inTx(ctx context.Context, what string, f func(*sql.Tx) error) er
 		}
 	}
 	if err != nil {
-		return fmt.Errorf("no se pudo %s en %s: %w", what, s.path, err)
+		return fmt.Errorf(i18n.T("could not %s in %s: %w", "no se pudo %s en %s: %w"), what, s.path, err)
 	}
 	return nil
 }

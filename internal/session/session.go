@@ -136,20 +136,21 @@ func Load(paths core.Paths, scope, project string, task int64) (string, error) {
 		return "", nil
 	}
 	if err != nil {
-		return "", fmt.Errorf("no se puede leer el resumen anterior: %w", err)
+		return "", fmt.Errorf(i18n.T("the previous summary cannot be read: %w", "no se puede leer el resumen anterior: %w"), err)
 	}
 	first, body, _ := strings.Cut(string(data), "\n")
 	raw, ok := strings.CutPrefix(strings.TrimSpace(first), metaPrefix)
 	raw, ok2 := strings.CutSuffix(raw, metaSuffix)
 	var m Meta
 	if !ok || !ok2 || json.Unmarshal([]byte(raw), &m) != nil {
-		return "", fmt.Errorf("el resumen %s no tiene una cabecera válida; bórralo para empezar de nuevo", file)
+		return "", fmt.Errorf(i18n.T("the summary %s has no valid header; delete it to start again", "el resumen %s no tiene una cabecera válida; bórralo para empezar de nuevo"), file)
 	}
 	if m.Project != project || m.Scope != scope {
-		return "", fmt.Errorf("el resumen %s es de otro proyecto o ámbito (%s, %s); no se carga", file, m.Project, m.Scope)
+		return "", fmt.Errorf(i18n.T("the summary %s is from another project or scope (%s, %s); it is not loaded",
+			"el resumen %s es de otro proyecto o ámbito (%s, %s); no se carga"), file, m.Project, m.Scope)
 	}
 	if task != 0 && m.Task != task {
-		return "", fmt.Errorf("el resumen %s es de otra tarea (#%d); no se carga", file, m.Task)
+		return "", fmt.Errorf(i18n.T("the summary %s is from another task (#%d); it is not loaded", "el resumen %s es de otra tarea (#%d); no se carga"), file, m.Task)
 	}
 	return strings.TrimSpace(body), nil
 }
@@ -171,13 +172,13 @@ func Truncate(s string, n int) string {
 func mkdirPrivate(root, dir string) error {
 	rel, err := filepath.Rel(root, dir)
 	if err != nil || !filepath.IsLocal(rel) {
-		return fmt.Errorf("%s está fuera de %s", dir, root)
+		return fmt.Errorf(i18n.T("%s is outside %s", "%s está fuera de %s"), dir, root)
 	}
 	p := root
 	for _, part := range strings.Split(rel, string(filepath.Separator)) {
 		p = filepath.Join(p, part)
 		if err := platform.MkdirPrivate(p); err != nil && !errors.Is(err, fs.ErrExist) {
-			return fmt.Errorf("no se pudo crear %s: %w", p, err)
+			return fmt.Errorf(i18n.T("%s could not be created: %w", "no se pudo crear %s: %w"), p, err)
 		}
 	}
 	return nil

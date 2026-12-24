@@ -13,6 +13,7 @@ import (
 
 	"github.com/3shu/client-ai/internal/claude"
 	"github.com/3shu/client-ai/internal/core"
+	"github.com/3shu/client-ai/internal/i18n"
 	"github.com/3shu/client-ai/internal/memory"
 	"github.com/3shu/client-ai/internal/orchestrator"
 	"github.com/3shu/client-ai/internal/security"
@@ -25,7 +26,7 @@ const maxReason = 300 // bytes kept of the reason of an escalation
 // openSessionStore opens the database start has already migrated.
 func openSessionStore(paths core.Paths) (*storage.Store, error) {
 	if _, err := os.Stat(paths.Database()); err != nil {
-		return nil, fmt.Errorf("no se puede abrir la base de datos: %w", err)
+		return nil, fmt.Errorf(i18n.T("the database cannot be opened: %w", "no se puede abrir la base de datos: %w"), err)
 	}
 	return storage.Open(paths.Database())
 }
@@ -39,10 +40,10 @@ func hookUserPrompt(ctx context.Context, d Deps, store *storage.Store, state hoo
 		Prompt *string `json:"prompt"`
 	}
 	if err := json.Unmarshal(input, &in); err != nil {
-		return fmt.Errorf("entrada ilegible: %w", err)
+		return fmt.Errorf(i18n.T("unreadable input: %w", "entrada ilegible: %w"), err)
 	}
 	if in.Prompt == nil {
-		return errors.New("la entrada no trae el mensaje")
+		return errors.New(i18n.T("the input lacks the message", "la entrada no trae el mensaje"))
 	}
 	if m := notice.FindStringSubmatch(*in.Prompt); m != nil {
 		if m[1] == "" {
@@ -151,10 +152,10 @@ func hookPostToolUse(ctx context.Context, store *storage.Store, id string, input
 		} `json:"tool_response"`
 	}
 	if err := json.Unmarshal(input, &in); err != nil {
-		return fmt.Errorf("entrada ilegible: %w", err)
+		return fmt.Errorf(i18n.T("unreadable input: %w", "entrada ilegible: %w"), err)
 	}
 	if in.Response.AgentID == "" {
-		return errors.New("la respuesta no trae el identificador del subagente")
+		return errors.New(i18n.T("the response lacks the identifier of the subagent", "la respuesta no trae el identificador del subagente"))
 	}
 	return store.AgentStarted(ctx, id, in.ToolUse, in.Response.AgentID, in.Response.Model)
 }
@@ -164,7 +165,7 @@ func hookPostToolUseFailure(ctx context.Context, store *storage.Store, id string
 		ToolUse string `json:"tool_use_id"`
 	}
 	if err := json.Unmarshal(input, &in); err != nil {
-		return fmt.Errorf("entrada ilegible: %w", err)
+		return fmt.Errorf(i18n.T("unreadable input: %w", "entrada ilegible: %w"), err)
 	}
 	return store.AgentFailed(ctx, id, in.ToolUse)
 }
@@ -176,13 +177,13 @@ func hookSubagentStop(ctx context.Context, d Deps, store *storage.Store, state h
 		Transcript string `json:"agent_transcript_path"`
 	}
 	if err := json.Unmarshal(input, &in); err != nil {
-		return fmt.Errorf("entrada ilegible: %w", err)
+		return fmt.Errorf(i18n.T("unreadable input: %w", "entrada ilegible: %w"), err)
 	}
 	if in.Agent == "" { // an internal agent of Claude Code
 		return nil
 	}
 	if in.AgentID == "" {
-		return errors.New("la entrada no trae el identificador del subagente")
+		return errors.New(i18n.T("the input lacks the identifier of the subagent", "la entrada no trae el identificador del subagente"))
 	}
 	// A transcript that cannot be read leaves the usage unknown, and the
 	// closing line says so.
@@ -194,10 +195,10 @@ func hookSubagentStop(ctx context.Context, d Deps, store *storage.Store, state h
 // one of another scope.
 func readTranscript(instanceDir, file string) (*storage.Usage, string, error) {
 	if instanceDir == "" || !filepath.IsAbs(file) || !within(file, filepath.Join(instanceDir, "projects")) {
-		return nil, "", errors.New("la transcripción está fuera de la instancia de la sesión")
+		return nil, "", errors.New(i18n.T("the transcript is outside the instance of the session", "la transcripción está fuera de la instancia de la sesión"))
 	}
 	if info, err := os.Stat(file); err != nil || !info.Mode().IsRegular() {
-		return nil, "", errors.Join(errors.New("la transcripción no es un archivo"), err)
+		return nil, "", errors.Join(errors.New(i18n.T("the transcript is not a file", "la transcripción no es un archivo")), err)
 	}
 	f, err := os.Open(file)
 	if err != nil {
@@ -210,7 +211,7 @@ func readTranscript(instanceDir, file string) (*storage.Usage, string, error) {
 // agentsLine is what start shows when a session ends.
 func agentsLine(s storage.AgentSummary) string {
 	if len(s.Runs) == 0 {
-		return "Subagentes ninguno"
+		return i18n.T("Subagents  none", "Subagentes ninguno")
 	}
 	escalated := 0
 	var names []string
@@ -227,9 +228,9 @@ func agentsLine(s storage.AgentSummary) string {
 	for i, n := range names {
 		names[i] = fmt.Sprintf("%s %d", n, count[n])
 	}
-	usage := fmt.Sprintf("tokens: %d de entrada y %d de salida", s.Usage.Input, s.Usage.Output)
+	usage := fmt.Sprintf(i18n.T("tokens: %d input and %d output", "tokens: %d de entrada y %d de salida"), s.Usage.Input, s.Usage.Output)
 	if s.Unknown > 0 {
-		usage = "consumo desconocido"
+		usage = i18n.T("unknown usage", "consumo desconocido")
 	}
-	return fmt.Sprintf("Subagentes %d (%s); escalamientos: %d; %s", len(s.Runs), strings.Join(names, ", "), escalated, usage)
+	return fmt.Sprintf(i18n.T("Subagents  %d (%s); escalations: %d; %s", "Subagentes %d (%s); escalamientos: %d; %s"), len(s.Runs), strings.Join(names, ", "), escalated, usage)
 }

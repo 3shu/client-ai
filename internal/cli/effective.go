@@ -95,7 +95,7 @@ func (d Deps) now() time.Time {
 
 // printEffective shows every value with its origin.
 func printEffective(out io.Writer, st *state, p project.Project, eff *policy.Effective, warnings core.Diagnostics) {
-	fmt.Fprintf(out, "Proyecto  %s (%s)\nRuta      %s\nHash      %s\n", p.ID, p.Scope(), st.display(p.Path), eff.Hash)
+	fmt.Fprintf(out, i18n.T("Project  %s (%s)\nPath     %s\nHash     %s\n", "Proyecto  %s (%s)\nRuta      %s\nHash      %s\n"), p.ID, p.Scope(), st.display(p.Path), eff.Hash)
 	block := ""
 	w := tabwriter.NewWriter(out, 0, 0, 2, ' ', 0)
 	for _, r := range eff.Items {
@@ -112,17 +112,17 @@ func printEffective(out io.Writer, st *state, p project.Project, eff *policy.Eff
 		}
 		adjusted := ""
 		if r.Adjustment != "" {
-			adjusted = " (ajustado a la política)"
+			adjusted = i18n.T(" (adjusted to the policy)", " (ajustado a la política)")
 		}
 		fmt.Fprintf(w, "  %s\t%s\t%s%s\n", r.Key.Path, policy.Show(r.Value), strings.Join(sources, ", "), adjusted)
 	}
 	w.Flush()
-	fmt.Fprint(out, "\nReglas fijas\n")
+	fmt.Fprint(out, i18n.T("\nFixed rules\n", "\nReglas fijas\n"))
 	for _, r := range eff.Rules {
 		fmt.Fprintf(out, "  %d. %s\n", r.ID, r.Text())
 	}
 	if len(warnings) > 0 {
-		fmt.Fprintf(out, "\nAvisos\n\n%s", warnings.Format(st.home))
+		fmt.Fprintf(out, i18n.T("\nWarnings\n\n%s", "\nAvisos\n\n%s"), warnings.Format(st.home))
 	}
 }
 
@@ -136,7 +136,7 @@ func explainKey(out io.Writer, eff *policy.Effective, name string) error {
 	}
 	short := strings.TrimPrefix(name, policy.BlockPreferences+".")
 	if _, ok := policy.Lookup(policy.BlockPreferences, short); ok {
-		fmt.Fprintf(out, "%s.%s: sin efecto. %s\n", policy.BlockPreferences, short, policy.UnusedRoleHint)
+		fmt.Fprintf(out, i18n.T("%s.%s: no effect. %s\n", "%s.%s: sin efecto. %s\n"), policy.BlockPreferences, short, policy.UnusedRoleHint())
 		return nil
 	}
 	var known []string
@@ -148,9 +148,9 @@ func explainKey(out io.Writer, eff *policy.Effective, name string) error {
 			known = append(known, r.Key.Path)
 		}
 	}
-	hint := "Consulta todas con client-ai config show."
+	hint := i18n.T("See all of them with client-ai config show.", "Consulta todas con client-ai config show.")
 	if s := core.Suggest(name, known); s != "" {
-		hint = "¿Quisiste decir " + s + "?"
+		hint = i18n.T("Did you mean ", "¿Quisiste decir ") + s + "?"
 	}
-	return fmt.Errorf("clave desconocida: %s. %s", name, hint)
+	return fmt.Errorf(i18n.T("unknown key: %s. %s", "clave desconocida: %s. %s"), name, hint)
 }

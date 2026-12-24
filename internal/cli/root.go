@@ -99,8 +99,9 @@ func NewRootCmd(d Deps) *cobra.Command {
 	d.speak() // before the texts of the commands are chosen
 	root := &cobra.Command{
 		Use:   "client-ai",
-		Short: "Prepara, limita y registra sesiones de Claude Code",
-		Long: "client-ai prepara, limita y registra sesiones de Claude Code sobre varios repositorios.\n\n" +
+		Short: i18n.T("Prepare, limit and record Claude Code sessions", "Prepara, limita y registra sesiones de Claude Code"),
+		Long: i18n.T("client-ai prepares, limits and records Claude Code sessions over several repositories.\n\n",
+			"client-ai prepara, limita y registra sesiones de Claude Code sobre varios repositorios.\n\n") +
 			i18n.T("Without arguments, in a terminal, it opens the shell.", "Sin argumentos, en una terminal, abre el shell."),
 		Version:       Version(),
 		SilenceUsage:  true,

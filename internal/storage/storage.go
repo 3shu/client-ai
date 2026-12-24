@@ -17,6 +17,7 @@ import (
 	_ "modernc.org/sqlite" // registers the "sqlite" driver
 
 	"github.com/3shu/client-ai/internal/core"
+	"github.com/3shu/client-ai/internal/i18n"
 	"github.com/3shu/client-ai/internal/platform"
 )
 
@@ -37,33 +38,35 @@ type Store struct {
 // does not migrate: call Migrate before using the tables.
 func Open(path string) (*Store, error) {
 	if !filepath.IsAbs(path) {
-		return nil, fmt.Errorf("la ruta de la base de datos %q no es absoluta", path)
+		return nil, fmt.Errorf(i18n.T("the database path %q is not absolute", "la ruta de la base de datos %q no es absoluta"), path)
 	}
 	if strings.ContainsRune(path, '?') {
-		return nil, fmt.Errorf("la ruta de la base de datos %q contiene '?'; mueve ~/.client-ai a una ruta sin ese carácter", path)
+		return nil, fmt.Errorf(i18n.T("the database path %q contains '?'; move ~/.client-ai to a path without that character",
+			"la ruta de la base de datos %q contiene '?'; mueve ~/.client-ai a una ruta sin ese carácter"), path)
 	}
 	path = filepath.Clean(path)
 	dir := filepath.Dir(path)
 	if info, err := os.Stat(dir); err != nil || !info.IsDir() {
-		return nil, fmt.Errorf("no existe la carpeta de datos %s; ejecuta client-ai init", dir)
+		return nil, fmt.Errorf(i18n.T("the data folder %s does not exist; run client-ai init", "no existe la carpeta de datos %s; ejecuta client-ai init"), dir)
 	}
 	// Create the file ourselves so it gets 0600; SQLite would use 0644.
 	// SQLite gives its journal files the same permissions as the database.
 	f, err := os.OpenFile(path, os.O_RDWR|os.O_CREATE, platform.SecureFilePerm)
 	if err != nil {
-		return nil, fmt.Errorf("no se puede abrir %s: %w", path, err)
+		return nil, fmt.Errorf(i18n.T("%s cannot be opened: %w", "no se puede abrir %s: %w"), path, err)
 	}
 	if err := f.Close(); err != nil {
-		return nil, fmt.Errorf("no se puede abrir %s: %w", path, err)
+		return nil, fmt.Errorf(i18n.T("%s cannot be opened: %w", "no se puede abrir %s: %w"), path, err)
 	}
 
 	db, err := sql.Open("sqlite", path+dsnParams)
 	if err != nil {
-		return nil, fmt.Errorf("no se puede abrir la base de datos %s: %w", path, err)
+		return nil, fmt.Errorf(i18n.T("the database %s cannot be opened: %w", "no se puede abrir la base de datos %s: %w"), path, err)
 	}
 	if err := db.Ping(); err != nil {
 		db.Close()
-		return nil, fmt.Errorf("no se puede abrir la base de datos %s; si está dañada, muévela a otra carpeta y ejecuta client-ai init: %w", path, err)
+		return nil, fmt.Errorf(i18n.T("the database %s cannot be opened; if it is damaged, move it to another folder and run client-ai init: %w",
+			"no se puede abrir la base de datos %s; si está dañada, muévela a otra carpeta y ejecuta client-ai init: %w"), path, err)
 	}
 	return &Store{db: db, path: path}, nil
 }
@@ -72,23 +75,23 @@ func Open(path string) (*Store, error) {
 // PRAGMA query_only so that nothing can be written. doctor uses it.
 func OpenReadOnly(path string) (*Store, error) {
 	if !filepath.IsAbs(path) || strings.ContainsRune(path, '?') {
-		return nil, fmt.Errorf("ruta de base de datos no válida: %q", path)
+		return nil, fmt.Errorf(i18n.T("invalid database path: %q", "ruta de base de datos no válida: %q"), path)
 	}
 	path = filepath.Clean(path)
 	info, err := os.Stat(path)
 	if err != nil {
-		return nil, fmt.Errorf("no se puede abrir la base de datos %s; ejecuta client-ai init: %w", path, err)
+		return nil, fmt.Errorf(i18n.T("the database %s cannot be opened; run client-ai init: %w", "no se puede abrir la base de datos %s; ejecuta client-ai init: %w"), path, err)
 	}
 	if !info.Mode().IsRegular() {
-		return nil, fmt.Errorf("%s no es un archivo", path)
+		return nil, fmt.Errorf(i18n.T("%s is not a file", "%s no es un archivo"), path)
 	}
 	db, err := sql.Open("sqlite", path+dsnParams+"&_pragma=query_only(1)")
 	if err != nil {
-		return nil, fmt.Errorf("no se puede abrir la base de datos %s: %w", path, err)
+		return nil, fmt.Errorf(i18n.T("the database %s cannot be opened: %w", "no se puede abrir la base de datos %s: %w"), path, err)
 	}
 	if err := db.Ping(); err != nil {
 		db.Close()
-		return nil, fmt.Errorf("no se puede abrir la base de datos %s: %w", path, err)
+		return nil, fmt.Errorf(i18n.T("the database %s cannot be opened: %w", "no se puede abrir la base de datos %s: %w"), path, err)
 	}
 	return &Store{db: db, path: path}, nil
 }
@@ -103,7 +106,7 @@ func (s *Store) Close() error { return s.db.Close() }
 func (s *Store) Version(ctx context.Context) (int, error) {
 	var v int
 	if err := s.db.QueryRowContext(ctx, "PRAGMA user_version").Scan(&v); err != nil {
-		return 0, fmt.Errorf("no se puede leer la versión de %s: %w", s.path, err)
+		return 0, fmt.Errorf(i18n.T("the version of %s cannot be read: %w", "no se puede leer la versión de %s: %w"), s.path, err)
 	}
 	return v, nil
 }
@@ -130,13 +133,14 @@ func (s *Store) UpsertOrganization(ctx context.Context, o Organization) error {
 		return err
 	}
 	if o.ID == core.PersonalScope {
-		return fmt.Errorf("%q está reservado para el ámbito personal y no puede ser una organización", o.ID)
+		return fmt.Errorf(i18n.T("%q is reserved for the personal scope and cannot be an organization",
+			"%q está reservado para el ámbito personal y no puede ser una organización"), o.ID)
 	}
 	_, err := s.db.ExecContext(ctx,
 		`INSERT INTO organizations (id, name) VALUES (?, ?)
 		 ON CONFLICT (id) DO UPDATE SET name = excluded.name`, o.ID, o.Name)
 	if err != nil {
-		return fmt.Errorf("no se pudo guardar la organización %s en %s: %w", o.ID, s.path, err)
+		return fmt.Errorf(i18n.T("organization %s could not be saved in %s: %w", "no se pudo guardar la organización %s en %s: %w"), o.ID, s.path, err)
 	}
 	return nil
 }
@@ -145,19 +149,19 @@ func (s *Store) UpsertOrganization(ctx context.Context, o Organization) error {
 func (s *Store) ListOrganizations(ctx context.Context) ([]Organization, error) {
 	rows, err := s.db.QueryContext(ctx, `SELECT id, name FROM organizations ORDER BY id`)
 	if err != nil {
-		return nil, fmt.Errorf("no se pueden leer las organizaciones de %s: %w", s.path, err)
+		return nil, fmt.Errorf(i18n.T("the organizations of %s cannot be read: %w", "no se pueden leer las organizaciones de %s: %w"), s.path, err)
 	}
 	defer rows.Close()
 	var out []Organization
 	for rows.Next() {
 		var o Organization
 		if err := rows.Scan(&o.ID, &o.Name); err != nil {
-			return nil, fmt.Errorf("no se pueden leer las organizaciones de %s: %w", s.path, err)
+			return nil, fmt.Errorf(i18n.T("the organizations of %s cannot be read: %w", "no se pueden leer las organizaciones de %s: %w"), s.path, err)
 		}
 		out = append(out, o)
 	}
 	if err := rows.Err(); err != nil {
-		return nil, fmt.Errorf("no se pueden leer las organizaciones de %s: %w", s.path, err)
+		return nil, fmt.Errorf(i18n.T("the organizations of %s cannot be read: %w", "no se pueden leer las organizaciones de %s: %w"), s.path, err)
 	}
 	return out, nil
 }
@@ -174,7 +178,7 @@ func (s *Store) UpsertProject(ctx context.Context, p Project) error {
 		org = p.Organization
 	}
 	fail := func(err error) error {
-		return fmt.Errorf("no se pudo guardar el proyecto %s en %s: %w", p.ID, s.path, err)
+		return fmt.Errorf(i18n.T("project %s could not be saved in %s: %w", "no se pudo guardar el proyecto %s en %s: %w"), p.ID, s.path, err)
 	}
 
 	tx, err := s.db.BeginTx(ctx, nil)
@@ -200,7 +204,7 @@ func (s *Store) UpsertProject(ctx context.Context, p Project) error {
 	for _, dep := range p.DependsOn {
 		if _, err := tx.ExecContext(ctx,
 			`INSERT INTO project_dependencies (project_id, depends_on) VALUES (?, ?)`, p.ID, dep); err != nil {
-			return fail(fmt.Errorf("dependencia %s: %w", dep, err))
+			return fail(fmt.Errorf(i18n.T("dependency %s: %w", "dependencia %s: %w"), dep, err))
 		}
 	}
 	if err := tx.Commit(); err != nil {
@@ -214,26 +218,26 @@ func validateProject(p Project) error {
 		return err
 	}
 	if p.Organization == core.PersonalScope {
-		return fmt.Errorf("proyecto %s: un proyecto personal no lleva organización", p.ID)
+		return fmt.Errorf(i18n.T("project %s: a personal project has no organization", "proyecto %s: un proyecto personal no lleva organización"), p.ID)
 	}
 	if p.Organization != "" {
 		if err := core.ValidateID(p.Organization); err != nil {
-			return fmt.Errorf("proyecto %s: %w", p.ID, err)
+			return fmt.Errorf(i18n.T("project %s: %w", "proyecto %s: %w"), p.ID, err)
 		}
 	}
 	if !filepath.IsAbs(p.Path) {
-		return fmt.Errorf("proyecto %s: la ruta %q no es absoluta", p.ID, p.Path)
+		return fmt.Errorf(i18n.T("project %s: the path %q is not absolute", "proyecto %s: la ruta %q no es absoluta"), p.ID, p.Path)
 	}
 	seen := map[string]bool{}
 	for _, dep := range p.DependsOn {
 		if err := core.ValidateID(dep); err != nil {
-			return fmt.Errorf("proyecto %s: %w", p.ID, err)
+			return fmt.Errorf(i18n.T("project %s: %w", "proyecto %s: %w"), p.ID, err)
 		}
 		if dep == p.ID {
-			return fmt.Errorf("proyecto %s: no puede depender de sí mismo", p.ID)
+			return fmt.Errorf(i18n.T("project %s: it cannot depend on itself", "proyecto %s: no puede depender de sí mismo"), p.ID)
 		}
 		if seen[dep] {
-			return fmt.Errorf("proyecto %s: la dependencia %s está repetida", p.ID, dep)
+			return fmt.Errorf(i18n.T("project %s: the dependency %s is repeated", "proyecto %s: la dependencia %s está repetida"), p.ID, dep)
 		}
 		seen[dep] = true
 	}
@@ -244,7 +248,7 @@ func validateProject(p Project) error {
 // dependencies sorted by id.
 func (s *Store) ListProjects(ctx context.Context) ([]Project, error) {
 	fail := func(err error) error {
-		return fmt.Errorf("no se pueden leer los proyectos de %s: %w", s.path, err)
+		return fmt.Errorf(i18n.T("the projects of %s cannot be read: %w", "no se pueden leer los proyectos de %s: %w"), s.path, err)
 	}
 	tx, err := s.db.BeginTx(ctx, &sql.TxOptions{ReadOnly: true})
 	if err != nil {

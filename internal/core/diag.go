@@ -4,6 +4,8 @@ import (
 	"fmt"
 	"path/filepath"
 	"strings"
+
+	"github.com/3shu/client-ai/internal/i18n"
 )
 
 // Severity tells whether a diagnostic stops the session.
@@ -18,7 +20,7 @@ const (
 
 func (s Severity) label() string {
 	if s == SeverityWarning {
-		return "AVISO"
+		return i18n.T("WARNING", "AVISO")
 	}
 	return "ERROR"
 }

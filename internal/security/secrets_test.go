@@ -117,7 +117,7 @@ func TestScanNode(t *testing.T) {
 			name:   "credential pasted as a key",
 			src:    "policy:\n  " + fakeAnthropic + ": 1\n",
 			secret: fakeAnthropic,
-			want:   []want{{2, 3, "policy." + Hidden}},
+			want:   []want{{2, 3, "policy." + Hidden()}},
 		},
 		{
 			name:   "two secrets",
@@ -155,7 +155,7 @@ func TestRedact(t *testing.T) {
 	if strings.Contains(got, fakeGitHub) || strings.Contains(got, fakeURL) {
 		t.Errorf("Redact left a secret: %q", got)
 	}
-	if !strings.Contains(got, "push with "+Hidden) {
+	if !strings.Contains(got, "push with "+Hidden()) {
 		t.Errorf("Redact = %q", got)
 	}
 	if plain := "git push --force*"; Redact(plain) != plain {

@@ -103,7 +103,7 @@ En un ámbito de empresa la autonomía la decide la política de la organizació
 - Las memorias se guardan en el idioma de la conversación, porque no están en el repositorio. Las propuestas se reconocen con las palabras de ambos idiomas, y las ya aprobadas no cambian.
 - Los textos se escriben juntos en el código, `i18n.T("English", "Español")`: sin catálogos ni dependencias, y no compila si falta uno. Los códigos (`POL-103`), las claves YAML y los comandos no se traducen; `/tarea` y `/task` funcionan en los dos idiomas.
 
-Hoy hay unos 700 textos en español en `internal/`, y todos necesitan su versión en inglés.
+Los textos en español de `internal/` tienen todos su versión en inglés (tarea 11). Una prueba de `internal/i18n` recorre el código y falla si aparece uno sin ella, o si las dos versiones no reciben los mismos datos.
 
 ### Confianza en el repositorio
 
@@ -154,6 +154,7 @@ Cómo cambia el diseño:
 - **Terminal** (tarea 9). El shell se abre solo si la entrada y la salida son una terminal; con `client-ai | cat` o `client-ai < archivo` se muestra la ayuda.
 - **Repositorios del otro ámbito** (tarea 10). Se deniega leerlos y editarlos, también a los comandos del sandbox y en las sesiones de `start`.
 - **Cerrar la ventana de la terminal** (tarea 10). El shell cierra la sesión como en cualquier otra salida: queda en la auditoría y se borran sus archivos privados.
+- **Traducción** (tarea 11). Los errores que estaban solo en inglés tienen ya su versión en español; siguen solo en inglés los que lee Claude y los que genera Cobra. `init` habla inglés, porque se ejecuta antes de que haya un idioma elegido. Las preguntas aceptan las respuestas de los dos idiomas. La auditoría guarda el código de cada aviso y su mensaje tal como se mostró, así que su texto depende del idioma del ámbito.
 - **Windows** (supuesto 10) se comprueba en una computadora con Windows antes de repartirlo a quien lo use ahí.
 
 ## Tareas en orden
@@ -173,7 +174,7 @@ Cada tarea empieza por sus pruebas y termina con `gofmt -l .`, `go vet ./...` y 
 | 8 | Configuración inicial y registro del repositorio | Sin configuración, con ella y a medias; cancelar no deja nada escrito; nunca toca las instancias | Sí |
 | 9 | `client-ai` sin argumentos abre el shell | Con y sin terminal | Sí |
 | 10 | Recorrido completo con el modelo simulado | Dos ámbitos; instancias intactas; ningún dato pasa de uno a otro | Sí |
-| 11 | Traducir los comandos actuales, un paquete por vez | La salida en español no cambia; en inglés no queda texto en español | |
+| 11 | Traducir los comandos actuales, un paquete por vez | La salida en español no cambia; en inglés no queda texto en español | Sí |
 | 12 | Cierre | CI en verde en los tres y sesiones reales en ambas instancias, incluida la prueba de la semana 8 que falta en la de trabajo | |
 
 Desde la tarea 9 se abre con `client-ai`; el comando provisional `client-ai shell` ya no existe. Los textos nuevos nacen en los dos idiomas; la tarea 11 solo trata los que ya existen.

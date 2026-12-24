@@ -7,6 +7,7 @@ import (
 	"net/url"
 	"strings"
 
+	"github.com/3shu/client-ai/internal/i18n"
 	"github.com/3shu/client-ai/internal/policy"
 )
 
@@ -117,7 +118,7 @@ func (v Version) Less(o Version) bool {
 func ParseVersion(out string) (Version, error) {
 	var v Version
 	if n, _ := fmt.Sscanf(strings.TrimSpace(out), "%d.%d.%d", &v[0], &v[1], &v[2]); n != 3 {
-		return v, fmt.Errorf("versión de Claude Code no reconocida: %q", strings.TrimSpace(out))
+		return v, fmt.Errorf(i18n.T("unrecognized Claude Code version: %q", "versión de Claude Code no reconocida: %q"), strings.TrimSpace(out))
 	}
 	return v, nil
 }

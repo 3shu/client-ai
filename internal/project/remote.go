@@ -7,6 +7,8 @@ import (
 	"path"
 	"sort"
 	"strings"
+
+	"github.com/3shu/client-ai/internal/i18n"
 )
 
 // NormalizeRemote turns a Git remote into host/path, so that
@@ -17,17 +19,17 @@ import (
 func NormalizeRemote(raw string) (string, error) {
 	s := strings.TrimSpace(raw)
 	if s == "" {
-		return "", errors.New("the remote is empty")
+		return "", errors.New(i18n.T("the remote is empty", "el remote está vacío"))
 	}
 	var host, p string
 	switch {
 	case strings.Contains(s, "://"):
 		u, err := url.Parse(s)
 		if err != nil {
-			return "", fmt.Errorf("the remote is not a valid URL: %w", err)
+			return "", fmt.Errorf(i18n.T("the remote is not a valid URL: %w", "el remote no es una URL válida: %w"), err)
 		}
 		if u.Scheme == "file" {
-			return "", errors.New("a file:// remote is a local path, not a network remote")
+			return "", errors.New(i18n.T("a file:// remote is a local path, not a network remote", "un remote file:// es una ruta local, no un remote de red"))
 		}
 		host, p = u.Hostname(), u.Path
 	case isSCPLike(s):
@@ -38,13 +40,13 @@ func NormalizeRemote(raw string) (string, error) {
 		}
 		host, p = hostPart, rest
 	default:
-		return "", errors.New("the remote is a local path, not a network remote")
+		return "", errors.New(i18n.T("the remote is a local path, not a network remote", "el remote es una ruta local, no un remote de red"))
 	}
 	host = strings.ToLower(strings.TrimSpace(host))
 	p = strings.Trim(path.Clean("/"+p), "/")
 	p = strings.TrimSuffix(p, ".git")
 	if host == "" || p == "" || p == "." {
-		return "", errors.New("the remote has no host or repository path")
+		return "", errors.New(i18n.T("the remote has no host or repository path", "al remote le falta el host o la ruta del repositorio"))
 	}
 	return host + "/" + p, nil
 }

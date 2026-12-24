@@ -47,7 +47,7 @@ func loadState(d Deps) (*state, error) {
 		return nil, err
 	}
 	if _, err := os.Stat(paths.Root); errors.Is(err, fs.ErrNotExist) {
-		return nil, fmt.Errorf("no existe %s; ejecuta primero client-ai init", paths.Root)
+		return nil, fmt.Errorf(i18n.T("%s does not exist; run client-ai init first", "no existe %s; ejecuta primero client-ai init"), paths.Root)
 	}
 	st := &state{paths: paths, home: home}
 	var diags core.Diagnostics
@@ -68,8 +68,9 @@ func (st *state) foreignExceptions() core.Diagnostics {
 			if p, ok := st.registry.Get(e.Project); ok && p.Organization != o.ID {
 				diags = append(diags, core.Diagnostic{
 					Code: core.CodeBadException, File: e.File, Line: e.Value.Line, Col: e.Value.Column,
-					Msg:  fmt.Sprintf("Excepción de policy.%s sobre un proyecto ajeno: %s está registrado en %s, no en %s.", e.Key, e.Project, p.Scope(), o.ID),
-					Hint: "Corrige project en la excepción, o quítala.",
+					Msg: fmt.Sprintf(i18n.T("Exception to policy.%s for a project of another scope: %s is registered in %s, not in %s.",
+						"Excepción de policy.%s sobre un proyecto ajeno: %s está registrado en %s, no en %s."), e.Key, e.Project, p.Scope(), o.ID),
+					Hint: i18n.T("Correct project in the exception, or remove it.", "Corrige project en la excepción, o quítala."),
 				})
 			}
 		}
@@ -98,7 +99,7 @@ func (st *state) remotePatterns() map[string][]string {
 // Only a person may write: that is why it requires a terminal.
 func withProject(cmd *cobra.Command, d Deps, write bool, f func(context.Context, *bufio.Reader, io.Writer, *state, *storage.Store, project.Project) error) error {
 	if write && (!d.Interactive || d.In == nil) {
-		return fmt.Errorf("%s %s necesita una terminal interactiva", cmd.Parent().Name(), cmd.Name())
+		return fmt.Errorf(i18n.T("%s %s needs an interactive terminal", "%s %s necesita una terminal interactiva"), cmd.Parent().Name(), cmd.Name())
 	}
 	ctx := cmd.Context()
 	if ctx == nil {
@@ -110,7 +111,7 @@ func withProject(cmd *cobra.Command, d Deps, write bool, f func(context.Context,
 	}
 	dir, err := os.Getwd()
 	if err != nil {
-		return fmt.Errorf("no se pudo leer la carpeta actual: %w", err)
+		return fmt.Errorf(i18n.T("the current folder could not be read: %w", "no se pudo leer la carpeta actual: %w"), err)
 	}
 	out := cmd.OutOrStdout()
 	var in *bufio.Reader
@@ -140,7 +141,8 @@ func withProject(cmd *cobra.Command, d Deps, write bool, f func(context.Context,
 	if v, err := s.Version(ctx); err != nil {
 		return err
 	} else if v < storage.LatestVersion() {
-		return errors.New("la base de datos es de una versión anterior: ejecuta client-ai init para actualizarla")
+		return errors.New(i18n.T("the database is from an earlier version: run client-ai init to update it",
+			"la base de datos es de una versión anterior: ejecuta client-ai init para actualizarla"))
 	}
 	return f(ctx, in, out, st, s, p)
 }

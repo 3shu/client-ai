@@ -4,6 +4,8 @@ import (
 	"errors"
 	"os/exec"
 	"time"
+
+	"github.com/3shu/client-ai/internal/i18n"
 )
 
 const waitDelay = 5 * time.Second
@@ -25,7 +27,7 @@ type Process struct {
 // together, and starts it.
 func Start(cmd *exec.Cmd) (*Process, error) {
 	if cmd.Process != nil {
-		return nil, errors.New("platform.Start: the command was already started")
+		return nil, errors.New(i18n.T("platform.Start: the command was already started", "platform.Start: el comando ya se había iniciado"))
 	}
 	prepare(cmd)
 	if cmd.WaitDelay == 0 {

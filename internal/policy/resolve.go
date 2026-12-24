@@ -13,6 +13,7 @@ import (
 	"go.yaml.in/yaml/v3"
 
 	"github.com/3shu/client-ai/internal/core"
+	"github.com/3shu/client-ai/internal/i18n"
 	"github.com/3shu/client-ai/internal/security"
 )
 
@@ -107,8 +108,8 @@ func Resolve(in Input) (*Effective, core.Diagnostics) {
 			lists = append(lists, fmt.Sprintf("%s (%s)", Show(o.Data), source(in.Root, o)))
 		}
 		r.add(core.CodeNoModelAllowed, core.SeverityError, models.Origins[len(models.Origins)-1],
-			"Ningún modelo queda autorizado: "+strings.Join(lists, " y ")+".",
-			"Deja al menos un modelo en común en policy.models.allowed.")
+			i18n.T("No model remains authorized: ", "Ningún modelo queda autorizado: ")+strings.Join(lists, i18n.T(" and ", " y "))+".",
+			i18n.T("Leave at least one model in common in policy.models.allowed.", "Deja al menos un modelo en común en policy.models.allowed."))
 		return nil, r.diags
 	}
 	for _, k := range keys {
@@ -142,11 +143,12 @@ func (r *resolver) applyExceptions() {
 		}
 		day := e.Expires.Format("2006-01-02")
 		v := Value{Layer: LayerOrganization, Data: decode(k, e.Value), File: e.File, Line: e.Value.Line, Col: e.Value.Column,
-			Note: "excepción hasta el " + day}
+			Note: i18n.T("exception until ", "excepción hasta el ") + day}
 		if e.expired(r.in.Now) {
 			r.add(core.CodeExceptionExpired, core.SeverityWarning, v,
-				fmt.Sprintf("La excepción de %s para %s venció el %s.", k.full(), e.Project, day),
-				"Rige la política general. Renueva la excepción o quítala.")
+				fmt.Sprintf(i18n.T("The exception to %s for %s expired on %s.", "La excepción de %s para %s venció el %s."), k.full(), e.Project, day),
+				i18n.T("The general policy applies. Renew the exception or remove it.",
+					"Rige la política general. Renueva la excepción o quítala."))
 			continue
 		}
 		org.Items[k.full()] = v
@@ -157,7 +159,7 @@ func (r *resolver) applyExceptions() {
 func (r *resolver) product(k Key) Value {
 	v := Value{Layer: LayerProduct, Data: r.defaults[k.full()]}
 	if k.Fixed {
-		v.Note = "regla fija"
+		v.Note = i18n.T("fixed rule", "regla fija")
 	}
 	return v
 }
@@ -196,10 +198,10 @@ func (r *resolver) policy(k Key) {
 		if excess != nil {
 			limit := res.Origins[len(res.Origins)-1].Layer.Name()
 			r.add(core.CodeLimitDiscarded, core.SeverityWarning, v,
-				fmt.Sprintf("%s: la capa %s pide %s, que amplía el límite.", k.full(), l.Layer.Name(), Show(excess)),
-				fmt.Sprintf("Se descarta; el límite es %s (capa %s).", Show(res.Value), limit))
+				fmt.Sprintf(i18n.T("%s: the %s layer asks for %s, which widens the limit.", "%s: la capa %s pide %s, que amplía el límite."), k.full(), l.Layer.Name(), Show(excess)),
+				fmt.Sprintf(i18n.T("It is discarded; the limit is %s (%s layer).", "Se descarta; el límite es %s (capa %s)."), Show(res.Value), limit))
 			d := v
-			d.Data, d.Note = excess, "amplía el límite"
+			d.Data, d.Note = excess, i18n.T("widens the limit", "amplía el límite")
 			res.Discarded = append(res.Discarded, d)
 		}
 		if reflect.DeepEqual(out, res.Value) {
@@ -235,7 +237,7 @@ func (r *resolver) preference(k Key) {
 		case res.Origins == nil:
 			res.Origins = []Value{v}
 		default:
-			v.Note = "menor precedencia"
+			v.Note = i18n.T("lower precedence", "menor precedencia")
 			res.Discarded = append(res.Discarded, v)
 		}
 	}
@@ -247,7 +249,7 @@ func (r *resolver) preference(k Key) {
 	r.adjust(&res)
 	if res.Adjustment != "" && asked.Layer != LayerProduct {
 		r.add(core.CodePreferenceAdjusted, core.SeverityWarning, asked,
-			fmt.Sprintf("%s: %s.", k.full(), res.Adjustment), "Valor efectivo: "+Show(res.Value)+".")
+			fmt.Sprintf("%s: %s.", k.full(), res.Adjustment), i18n.T("Effective value: ", "Valor efectivo: ")+Show(res.Value)+".")
 	}
 	r.eff.Items = append(r.eff.Items, res)
 }
@@ -260,13 +262,16 @@ func (r *resolver) unusedRole(k Key) {
 			continue
 		}
 		if v, ok := l.Items[k.full()]; ok {
-			r.add(core.CodeRoleUnused, core.SeverityWarning, v, k.full()+" no tiene efecto.", UnusedRoleHint)
+			r.add(core.CodeRoleUnused, core.SeverityWarning, v, k.full()+i18n.T(" has no effect.", " no tiene efecto."), UnusedRoleHint())
 		}
 	}
 }
 
 // UnusedRoleHint explains the roles tester and documenter.
-const UnusedRoleHint = "El implementer escribe también las pruebas y la documentación; usa models_by_role.implementer."
+func UnusedRoleHint() string {
+	return i18n.T("The implementer also writes the tests and the documentation; use models_by_role.implementer.",
+		"El implementer escribe también las pruebas y la documentación; usa models_by_role.implementer.")
+}
 
 // adjust bounds a preference with the policy key that limits it. workflow
 // passes as text until week 8 defines it.
@@ -281,11 +286,11 @@ func (r *resolver) adjust(res *Resolved) {
 		asked := res.Value.(string)
 		if got := nearest(res.Key, asked, limit("models.allowed").([]string)); got != asked {
 			res.Value = got
-			res.Adjustment = asked + " no está autorizado; se usa el permitido más cercano"
+			res.Adjustment = asked + i18n.T(" is not authorized; the closest allowed one is used", " no está autorizado; se usa el permitido más cercano")
 		}
 	case path == "parallel_agents":
 		if maximum := limit("limits.max_parallel_agents").(int); res.Value.(int) > maximum {
-			res.Adjustment = fmt.Sprintf("%d supera el máximo de agentes; se usa %d", res.Value, maximum)
+			res.Adjustment = fmt.Sprintf(i18n.T("%d exceeds the maximum number of agents; %d is used", "%d supera el máximo de agentes; se usa %d"), res.Value, maximum)
 			res.Value = maximum
 		}
 	case path == "tools":
@@ -300,7 +305,7 @@ func (r *resolver) adjust(res *Resolved) {
 		}
 		if len(removed) > 0 {
 			res.Value = kept
-			res.Adjustment = "se quita " + Show(removed) + "; su servidor MCP no está permitido"
+			res.Adjustment = i18n.T(Show(removed)+" is removed; its MCP server is not allowed", "se quita "+Show(removed)+"; su servidor MCP no está permitido")
 		}
 	}
 }
@@ -344,7 +349,7 @@ func (r *resolver) conventions() {
 		for full, v := range l.Items {
 			if id, ok := strings.CutPrefix(full, BlockConventions+"."); ok {
 				if v.Locked {
-					v.Note = "bloqueada"
+					v.Note = i18n.T("locked", "bloqueada")
 					found[id] = append([]Value{v}, found[id]...)
 				} else {
 					found[id] = append(found[id], v)
@@ -361,12 +366,13 @@ func (r *resolver) conventions() {
 		winner := found[id][0]
 		res := Resolved{Key: Key{Block: BlockConventions, Path: id, Kind: KindText}, Value: winner.Data, Origins: []Value{winner}}
 		for _, v := range found[id][1:] {
-			v.Note = "menor precedencia"
+			v.Note = i18n.T("lower precedence", "menor precedencia")
 			if winner.Locked {
-				v.Note = "la organización la bloquea"
+				v.Note = i18n.T("the organization locks it", "la organización la bloquea")
 				r.add(core.CodeConventionDiscarded, core.SeverityWarning, v,
-					fmt.Sprintf("%s: se descarta la regla de la capa %s porque la organización la bloquea.", res.Key.full(), v.Layer.Name()),
-					"Rige la de la organización: "+winner.Data.(string))
+					fmt.Sprintf(i18n.T("%s: the rule of the %s layer is discarded because the organization locks it.",
+						"%s: se descarta la regla de la capa %s porque la organización la bloquea."), res.Key.full(), v.Layer.Name()),
+					i18n.T("The one of the organization applies: ", "Rige la de la organización: ")+winner.Data.(string))
 			}
 			res.Discarded = append(res.Discarded, v)
 		}
