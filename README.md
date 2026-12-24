@@ -11,7 +11,7 @@ When you run `client-ai start` inside a repository, the tool:
 
 ## Status
 
-In development, with no published version yet. Weeks 1 to 8 and its own shell are closed; the shell still has to be tried in full on a work instance. Still to come: skills and review, security, and integration and pilot.
+In development, with no published version yet. Weeks 1 to 8 and its own shell are closed; tasks still have to be tried on a real work instance. Still to come: skills and review, security, and integration and pilot.
 
 ## Principles
 

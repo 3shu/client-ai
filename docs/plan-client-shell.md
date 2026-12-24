@@ -1,6 +1,6 @@
 # Plan del shell propio (client-shell)
 
-Aprobado por Mario el 23 de diciembre de 2026, con todas sus decisiones. Se hizo en la rama `client-shell`, entre las semanas 8 y 9. Cerrado el 24 de diciembre de 2026, con comprobaciones pendientes en la instancia de trabajo (sección «Cierre»).
+Aprobado por Mario el 23 de diciembre de 2026, con todas sus decisiones. Se hizo en la rama `client-shell`, entre las semanas 8 y 9. Cerrado el 24 de diciembre de 2026, con el flujo de tareas pendiente en la instancia de trabajo (sección «Cierre»).
 
 ## Contexto
 
@@ -198,21 +198,21 @@ Límites: solo se cierran los repositorios registrados. Un comando todavía pued
 
 ## Cierre (24 de diciembre de 2026)
 
-Mario pidió cerrar el shell con la prueba de la instancia de trabajo incompleta. Lo que sigue sale de la CI y del registro de sesiones de `client-ai`.
+Mario pidió cerrar el shell con la prueba de la instancia de trabajo incompleta, y el mismo día la hizo, salvo las tareas. Lo que sigue sale de la CI, del registro de sesiones de `client-ai` y de lo que contó Mario.
 
 - **CI:** el commit `d99bcfb` pasó en verde en macOS, Linux y Windows, con las seis compilaciones. El anterior, `877eba2`, falló en Windows por una prueba que dependía de la velocidad del equipo; se corrigió la prueba, no el shell.
 - **Sesiones reales en la instancia personal:** cuatro terminadas con código 0, con su inicio y su cierre en la auditoría. En dos se envió una solicitud, y `client-ai` la clasificó.
-- **Sesiones reales en la instancia de trabajo:** dos terminadas con código 0, con su inicio y su cierre en la auditoría. Usaron la instancia `work`, pero no se envió ninguna solicitud: solo comprueban que se abre y se cierra.
+- **Sesiones reales en la instancia de trabajo:** tres terminadas con código 0, con su inicio y su cierre en la auditoría, todas en la instancia `work`. En la última, de ocho minutos, se enviaron cuatro solicitudes y Mario confirmó que todo funcionó. En las dos primeras no se envió ninguna.
 - **Encontrado al usarlo:** un repositorio sin configurar ofrecía el nombre de trabajo guardado antes, y no había una forma fácil de quitar proyectos. Se corrigió con el nombre por repositorio y `client-ai rmp <id>`.
 
 **Sin comprobar en una sesión real:**
 
-- En la instancia de trabajo: conversar, responder permisos, interrumpir y todo el flujo de tareas, que ya faltaba en la semana 8. Está probado solo con el modelo simulado.
+- En la instancia de trabajo: el flujo de tareas, que ya faltaba en la semana 8. El registro no tiene ninguna tarea de ese ámbito; está probado solo con el modelo simulado. Mario decidió no esperar a esta prueba para cerrar: la hará en su uso diario.
 - En la personal, el registro no permite saber si se probaron los permisos y la interrupción. No se crearon tareas desde el shell.
 - `workflow verify` con un `test_command`.
 - El shell en un equipo con Windows; ahí solo se han ejecutado las pruebas de la CI.
 
-**Antes de repartirlo en SDC:** hacer la prueba de la instancia de trabajo y confirmar las condiciones de las cuentas de Anthropic (sección «Riesgos y límites»).
+**Antes de repartirlo en SDC:** probar las tareas en la instancia de trabajo y confirmar las condiciones de las cuentas de Anthropic (sección «Riesgos y límites»).
 
 ## Decisiones
 
