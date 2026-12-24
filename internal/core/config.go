@@ -6,10 +6,12 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"sort"
 	"strconv"
 	"strings"
+	"unicode/utf8"
 
 	"go.yaml.in/yaml/v3"
 
@@ -42,6 +44,8 @@ type Config struct {
 	LogRetentionDays int
 	// Language is used outside a scope; each scope has its own in its profile.
 	Language string
+	// Labels are the names the shell shows for the organizations, by their id.
+	Labels map[string]string
 
 	scopesNode *yaml.Node
 	scopeKeys  map[string]*yaml.Node
@@ -64,7 +68,7 @@ func DefaultClaudeConfigDir(home string) string {
 }
 
 var (
-	configTopKeys      = []string{"schema_version", "language", "claude", "logs"}
+	configTopKeys      = []string{"schema_version", "language", "labels", "claude", "logs"}
 	configClaudeKeys   = []string{"instances", "scopes"}
 	configInstanceKeys = []string{"executable", "config_dir"}
 	configLogsKeys     = []string{"retention_days"}
@@ -85,6 +89,7 @@ func LoadConfig(path string) (*Config, Diagnostics) {
 		File:             path,
 		Instances:        map[string]ClaudeInstance{},
 		Scopes:           map[string]string{},
+		Labels:           map[string]string{},
 		LogRetentionDays: DefaultLogRetentionDays,
 		Language:         i18n.English,
 		scopeKeys:        map[string]*yaml.Node{},
@@ -98,6 +103,8 @@ func LoadConfig(path string) (*Config, Diagnostics) {
 			// checked by LoadYAML
 		case "language":
 			l.language(c, v)
+		case "labels":
+			l.labels(c, v)
 		case "claude":
 			hasClaude = true
 			l.claude(c, v)
@@ -383,6 +390,43 @@ func (l *configLoader) language(c *Config, n *yaml.Node) {
 		return
 	}
 	c.Language = n.Value
+}
+
+var labelPattern = regexp.MustCompile(`^[\p{Latin}0-9]+(-[\p{Latin}0-9]+)*$`)
+
+// ValidateLabel checks the name shown for an organization. It cannot pass as
+// the personal scope, and it fits in the panel.
+func ValidateLabel(s string) error {
+	switch {
+	case !labelPattern.MatchString(s) || utf8.RuneCountInString(s) > 20:
+		return errors.New(i18n.T("Use letters, numbers and hyphens, without spaces, up to 20 characters.", "Usa letras, números y guiones, sin espacios, hasta 20 caracteres."))
+	case strings.EqualFold(s, PersonalScope):
+		return errors.New(i18n.T("personal is the name of your own scope; use another.", "personal es el nombre de tu propio ámbito; usa otro."))
+	}
+	return nil
+}
+
+func (l *configLoader) labels(c *Config, n *yaml.Node) {
+	if !l.mapping("labels", n) {
+		return
+	}
+	for i := 0; i+1 < len(n.Content); i += 2 {
+		k, v := n.Content[i], n.Content[i+1]
+		if ValidateID(k.Value) != nil || k.Value == PersonalScope {
+			l.add(CodeInvalidValue, k, i18n.T("Invalid key in labels: ", "Clave no admitida en labels: ")+security.Redact(k.Value),
+				i18n.T("Use the identifier of an organization.", "Usa el identificador de una organización."))
+			continue
+		}
+		err := ValidateLabel(v.Value)
+		if v.Kind != yaml.ScalarNode || v.Tag != "!!str" {
+			err = errors.New(i18n.T("It must be a text; a number goes in quotes.", "Debe ser un texto; un número va entre comillas."))
+		}
+		if err != nil {
+			l.add(CodeInvalidValue, v, i18n.T("Invalid value in labels.", "Valor no admitido en labels.")+k.Value+": "+security.Redact(v.Value), err.Error())
+			continue
+		}
+		c.Labels[k.Value] = v.Value
+	}
 }
 
 func (l *configLoader) logs(c *Config, n *yaml.Node) {

@@ -149,6 +149,7 @@ Cómo cambia el diseño:
 - **Perfiles que ya existen** (tarea 8). Solo se les añade `preferences.language` si falta, y el resto queda igual, con sus comentarios. La autonomía y las herramientas se preguntan al crear el perfil personal y valen para todos los repositorios personales. Sin sandbox no se preguntan.
 - **Herramientas** (tarea 8). Go abre las carpetas `GOMODCACHE` y `GOCACHE` y los hosts `proxy.golang.org` y `sum.golang.org`; Node abre `~/.npm` y `registry.npmjs.org`. Los comandos pueden escribir en esas cachés, y lo que dejen puede usarse después fuera del sandbox: la pregunta lo advierte.
 - **Registro** (tarea 8). Si el remote es de una organización, no se pregunta el ámbito. Desde un worktree se registra el repositorio principal.
+- **Nombre del trabajo** (tarea 8). Las preguntas dicen «work» y no el identificador de la empresa. La primera vez se puede escribir otro nombre, que se guarda en `labels` de `config.yaml` y es el que muestra el panel.
 - **`AVI-305`** (tarea 8). Se acepta cada vez que se abre `client-ai`, no en cada `/tarea`, salvo que cambie el contenido de esos archivos. `start` no pregunta.
 - **Windows** (supuesto 10) se comprueba en una computadora con Windows antes de repartirlo a quien lo use ahí.
 

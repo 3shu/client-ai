@@ -67,7 +67,48 @@ func (p prompter) yes(question string) (bool, error) {
 	return isYes(answer), err
 }
 
-// choose returns one of the options, by its number or its name. There is no
+// scopeLabel is how the questions call a scope: the person has personal and work
+// repositories. It is the name the person chose or, without one, work; the
+// company is named only if there are several.
+func scopeLabel(scope string, patterns map[string][]string, chosen map[string]string) string {
+	if scope == core.PersonalScope {
+		return scope
+	}
+	if chosen[scope] != "" {
+		return chosen[scope]
+	}
+	work := i18n.T("work", "trabajo")
+	if len(patterns) > 1 {
+		return work + " (" + scope + ")"
+	}
+	return work
+}
+
+// label asks how to call the work of an organization.
+func (p prompter) label(scope string, chosen map[string]string) (label string, err error) {
+	free := func(s string) error {
+		for _, other := range chosen {
+			if strings.EqualFold(s, other) {
+				return fmt.Errorf(i18n.T("Another company already uses %s.", "Otra empresa ya usa %s."), other)
+			}
+		}
+		return core.ValidateLabel(s)
+	}
+	initial := scopeLabel(scope, nil, nil)
+	if free(initial) != nil {
+		initial = scope
+	}
+	question := fmt.Sprintf(i18n.T("Name to show for work [%s]", "Nombre que se muestra para el trabajo [%s]"), initial)
+	err = p.until(question, func(answer string) error {
+		if label = answer; label == "" {
+			label = initial
+		}
+		return free(label)
+	})
+	return label, err
+}
+
+// choose returns one of the options, by its number, its name or its label. There is no
 // default: these answers open something.
 func (p prompter) choose(question string, options, labels []string) (choice string, err error) {
 	fmt.Fprintln(p.out, question)
@@ -79,19 +120,21 @@ func (p prompter) choose(question string, options, labels []string) (choice stri
 			choice = options[n-1]
 			return nil
 		}
-		if slices.Contains(options, answer) {
-			choice = answer
-			return nil
+		for i, o := range options {
+			if answer == o || answer == labels[i] {
+				choice = o
+				return nil
+			}
 		}
 		return fmt.Errorf(i18n.T("Write a number from 1 to %d.", "Escribe un número del 1 al %d."), len(options))
 	})
 	return choice, err
 }
 
-func (p prompter) language(scope string) (string, error) {
+func (p prompter) language(label string) (string, error) {
 	question := "Use client-ai in Spanish? / ¿Usar client-ai en español?"
-	if scope != "" {
-		question = scope + " · " + question
+	if label != "" {
+		question = label + " · " + question
 	}
 	answer, err := p.ask(question + " [y/N · s/N]")
 	if err == nil && isYes(answer) {
@@ -139,10 +182,13 @@ func setup(ctx context.Context, d Deps, out io.Writer) error {
 		}
 		return nil
 	}
+	labels := map[string]string{}
 	if !configure {
-		if _, diags := core.LoadConfig(paths.ConfigFile()); diags.HasErrors() {
+		cfg, diags := core.LoadConfig(paths.ConfigFile())
+		if diags.HasErrors() {
 			return nil
 		}
+		labels = cfg.Labels
 	}
 	// A remote that changed (ID-201) comes with its project.
 	registered, diags, err := st.registry.Identify(ctx, d.git(), st.remotePatterns(), "", dir)
@@ -178,7 +224,7 @@ func setup(ctx context.Context, d Deps, out io.Writer) error {
 	scope := registered.Scope()
 	var add addOptions
 	if register {
-		if scope, err = p.scope(ctx, d.git(), root, patterns); err != nil {
+		if scope, err = p.scope(ctx, d.git(), root, patterns, labels); err != nil {
 			return err
 		}
 		add.personal = scope == core.PersonalScope
@@ -189,6 +235,13 @@ func setup(ctx context.Context, d Deps, out io.Writer) error {
 			return err
 		}
 	}
+	label := ""
+	if scope != core.PersonalScope && labels[scope] == "" {
+		if label, err = p.label(scope, labels); err != nil {
+			return err
+		}
+		labels[scope] = label
+	}
 	profile, err := paths.ProfileFile(scope)
 	if err != nil {
 		return err
@@ -197,7 +250,7 @@ func setup(ctx context.Context, d Deps, out io.Writer) error {
 	_, chosen := values.Items["preferences.language"]
 	speak := !chosen && !diags.HasErrors()
 	if speak && lang == "" { // the first answer is also that of its scope
-		if lang, err = p.language(scope); err != nil {
+		if lang, err = p.language(scopeLabel(scope, patterns, labels)); err != nil {
 			return err
 		}
 	}
@@ -218,6 +271,12 @@ func setup(ctx context.Context, d Deps, out io.Writer) error {
 			return err
 		}
 		fmt.Fprintf(out, i18n.T("Configuration saved in %s\n", "Configuración guardada en %s\n"), st.display(paths.Root))
+	}
+	if label != "" {
+		if err := core.AddToBlock(paths.ConfigFile(), "labels", scope, label); err != nil {
+			return fmt.Errorf(i18n.T("the name could not be saved in %s: %w.\n  Add «%s: %s» by hand inside labels",
+				"no se pudo guardar el nombre en %s: %w.\n  Añade a mano «%s: %s» dentro de labels"), paths.ConfigFile(), err, scope, label)
+		}
 	}
 	if speak {
 		if !fileExists(profile) {
@@ -416,7 +475,7 @@ func goCaches(ctx context.Context, home string) ([]string, error) {
 }
 
 // scope asks whose the repository is, unless its remote says it.
-func (p prompter) scope(ctx context.Context, git project.Git, root string, patterns map[string][]string) (string, error) {
+func (p prompter) scope(ctx context.Context, git project.Git, root string, patterns map[string][]string, chosen map[string]string) (string, error) {
 	raw, err := git.RemoteURL(ctx, root)
 	if err != nil {
 		return "", err
@@ -438,7 +497,11 @@ func (p prompter) scope(ctx context.Context, git project.Git, root string, patte
 		}
 		slices.Sort(options[1:])
 	}
-	return p.choose(i18n.T("This repository is not registered. Whose is it?", "Este repositorio no está registrado. ¿De qué ámbito es?"), options, options)
+	labels := make([]string, len(options))
+	for i, o := range options {
+		labels[i] = scopeLabel(o, patterns, chosen)
+	}
+	return p.choose(i18n.T("This repository is not registered. Whose is it?", "Este repositorio no está registrado. ¿De qué ámbito es?"), options, labels)
 }
 
 // projectID is the name of the folder, or another if it is taken.

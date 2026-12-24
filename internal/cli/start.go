@@ -138,6 +138,7 @@ type preparedSession struct {
 
 	id           string
 	project      project.Project
+	label        string // of its scope, on the panel
 	eff          *policy.Effective
 	inst         core.ClaudeInstance
 	class        orchestrator.Classification
@@ -383,7 +384,7 @@ func prepareSession(ctx context.Context, d Deps, out, errOut io.Writer, o startO
 		PolicyHash: eff.Hash, Profile: class.Profile, StartedAt: started, Task: current.ID}, auditStart(eff, inst, chosen, sandbox, extra, warnings, mismatch)...); err != nil {
 		return nil, err
 	}
-	return &preparedSession{st: st, store: store, cleanup: cleanup, id: id, project: p, eff: eff, inst: inst, class: class,
+	return &preparedSession{st: st, store: store, cleanup: cleanup, id: id, project: p, label: scopeLabel(p.Scope(), st.remotePatterns(), cfg.Labels), eff: eff, inst: inst, class: class,
 		task: current, resumed: o.resume != 0, root: root, branch: branch, model: chosen, first: first, settingsFile: settingsFile,
 		state: state, asker: asker, mcpFile: mcpFile, sandbox: sandbox, documents: documentLines, extra: extra, missing: missing, warnings: warnings}, nil
 }

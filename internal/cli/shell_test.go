@@ -189,7 +189,7 @@ func TestStatus(t *testing.T) {
 		return text
 	}
 	branch := query(t, paths, "SELECT branch FROM tasks")
-	has(t, rows(), "Carpeta=~", "Rama="+branch+"\n", "Cambios=ninguno\n", "Ámbito=acme\n", "Tarea=#1 · alto\n", "Agentes=0 de 4\n", "Memoria=ninguna\n")
+	has(t, rows(), "Carpeta=~", "Rama="+branch+"\n", "Cambios=ninguno\n", "Ámbito=office\n", "Tarea=#1 · alto\n", "Agentes=0 de 4\n", "Memoria=ninguna\n")
 
 	writeFile(t, filepath.Join(repo, "a.txt"), "x")
 	writeFile(t, filepath.Join(repo, "b.txt"), "x")

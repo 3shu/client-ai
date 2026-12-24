@@ -183,11 +183,13 @@ Todos los archivos empiezan con `schema_version: 1`. Los campos opcionales se om
 
 ### `config.yaml`
 
-Solo guarda ajustes de la instalación. No admite `policy` ni `preferences`, y por eso no es una capa. `language` (`en` o `es`, por defecto `en`) es el idioma de `client-ai` fuera de un ámbito; dentro de uno rige `preferences.language` de su perfil, y si no lo define, inglés.
+Solo guarda ajustes de la instalación. No admite `policy` ni `preferences`, y por eso no es una capa. `language` (`en` o `es`, por defecto `en`) es el idioma de `client-ai` fuera de un ámbito; dentro de uno rige `preferences.language` de su perfil, y si no lo define, inglés. `labels` da a cada organización el nombre que muestra el shell en esta computadora: letras, números y guiones, hasta 20 caracteres, y no puede ser `personal`. Solo cambia lo que se muestra; los comandos y los registros usan el identificador.
 
 ```yaml
 schema_version: 1
 language: es
+labels:
+  acme: oficina
 logs:
   retention_days: 90
 ```

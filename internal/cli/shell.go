@@ -149,7 +149,7 @@ func (s *preparedSession) status(ctx context.Context) []shell.Row {
 		{Label: i18n.T("Folder", "Carpeta"), Value: s.st.display(s.root)},
 		{Label: i18n.T("Branch", "Rama"), Value: branch},
 		{Label: i18n.T("Changes", "Cambios"), Value: changes},
-		{Label: i18n.T("Scope", "Ámbito"), Value: s.project.Scope()},
+		{Label: i18n.T("Scope", "Ámbito"), Value: s.label},
 		{Label: i18n.T("Task", "Tarea"), Value: task},
 		{Label: i18n.T("Agents", "Agentes"), Value: agents},
 		{Label: i18n.T("Memory", "Memoria"), Value: memory},
