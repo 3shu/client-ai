@@ -10,6 +10,7 @@ import (
 	"go.yaml.in/yaml/v3"
 
 	"github.com/3shu/client-ai/internal/core"
+	"github.com/3shu/client-ai/internal/i18n"
 )
 
 // Values of project.artifacts. Empty means that nobody has answered yet.
@@ -28,7 +29,8 @@ func SetArtifacts(file, value string) error {
 		if line > 0 {
 			at = fmt.Sprintf("%s:%d", file, line)
 		}
-		return fmt.Errorf("no se pudo guardar la respuesta en %s: %s.\n  Añade a mano «artifacts: %s» dentro de project", at, why, value)
+		return fmt.Errorf(i18n.T("the answer could not be saved in %s: %s.\n  Add \"artifacts: %s\" by hand inside project",
+			"no se pudo guardar la respuesta en %s: %s.\n  Añade a mano «artifacts: %s» dentro de project"), at, why, value)
 	}
 	target, err := filepath.EvalSymlinks(file) // replacing it must not undo a link
 	if err != nil {
@@ -40,7 +42,7 @@ func SetArtifacts(file, value string) error {
 	}
 	root, project := projectNode(data)
 	if project == nil {
-		return fail("el archivo no tiene un bloque project que se pueda leer")
+		return fail(i18n.T("the file has no project block that can be read", "el archivo no tiene un bloque project que se pueda leer"))
 	}
 	line = project.Line
 	if k, v := core.MappingValue(project, "artifacts"); k != nil {
@@ -48,15 +50,15 @@ func SetArtifacts(file, value string) error {
 			return nil
 		}
 		line = k.Line
-		return fail("ya tiene otro valor en project.artifacts")
+		return fail(i18n.T("it already has another value in project.artifacts", "ya tiene otro valor en project.artifacts"))
 	}
 	key, id := core.MappingValue(project, "id")
 	if key == nil || project.Style&yaml.FlowStyle != 0 || id.Kind != yaml.ScalarNode {
-		return fail("no se puede añadir una línea con seguridad")
+		return fail(i18n.T("a line cannot be added safely", "no se puede añadir una línea con seguridad"))
 	}
 	lines := bytes.SplitAfter(data, []byte("\n"))
 	if id.Line > len(lines) {
-		return fail("no se puede añadir una línea con seguridad")
+		return fail(i18n.T("a line cannot be added safely", "no se puede añadir una línea con seguridad"))
 	}
 	eol := "\n"
 	if bytes.Contains(data, []byte("\r\n")) {
@@ -74,7 +76,7 @@ func SetArtifacts(file, value string) error {
 	// The result must say the same as before, plus the new key.
 	newRoot, newProject := projectNode(edited)
 	if k, v := core.MappingValue(newProject, "artifacts"); k == nil || v.Value != value {
-		return fail("no se puede añadir una línea con seguridad")
+		return fail(i18n.T("a line cannot be added safely", "no se puede añadir una línea con seguridad"))
 	}
 	for i := 0; i+1 < len(newProject.Content); i += 2 {
 		if newProject.Content[i].Value == "artifacts" {
@@ -82,8 +84,8 @@ func SetArtifacts(file, value string) error {
 			break
 		}
 	}
-	if !sameYAML(root, newRoot) {
-		return fail("no se puede añadir una línea con seguridad")
+	if !core.SameYAML(root, newRoot) {
+		return fail(i18n.T("a line cannot be added safely", "no se puede añadir una línea con seguridad"))
 	}
 	if err := core.ReplaceFile(target, edited); err != nil {
 		return fail(err.Error())
@@ -102,16 +104,4 @@ func projectNode(data []byte) (root, project *yaml.Node) {
 		return nil, nil
 	}
 	return doc.Content[0], project
-}
-
-func sameYAML(a, b *yaml.Node) bool {
-	if a.Kind != b.Kind || a.Tag != b.Tag || a.Value != b.Value || a.Anchor != b.Anchor || len(a.Content) != len(b.Content) {
-		return false
-	}
-	for i := range a.Content {
-		if !sameYAML(a.Content[i], b.Content[i]) {
-			return false
-		}
-	}
-	return true
 }

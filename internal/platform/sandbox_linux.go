@@ -1,5 +1,7 @@
 package platform
 
+import "github.com/3shu/client-ai/internal/i18n"
+
 import "os/exec"
 
 // sandboxPrograms are the programs Claude Code needs on Linux and WSL2,
@@ -18,7 +20,8 @@ func sandbox() SandboxInfo {
 	}
 	info.Available = len(info.Missing) == 0
 	if !info.Available {
-		info.Hint = "Instala bubblewrap y socat (en Debian o Ubuntu: sudo apt-get install bubblewrap socat) y reinicia Claude Code."
+		info.Hint = i18n.T("Install bubblewrap and socat (on Debian or Ubuntu: sudo apt-get install bubblewrap socat) and restart Claude Code.",
+			"Instala bubblewrap y socat (en Debian o Ubuntu: sudo apt-get install bubblewrap socat) y reinicia Claude Code.")
 	}
 	return info
 }

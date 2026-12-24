@@ -33,7 +33,7 @@ func effective(t *testing.T, text string) *policy.Effective {
 func translate(t *testing.T, text string, change func(*Session)) Settings {
 	t.Helper()
 	s := Session{ID: "s1", Policy: effective(t, text), Sandbox: true, Root: filepath.FromSlash("/src/p"),
-		ClientDir: filepath.FromSlash("/home/me/.client-ai"), OtherInstances: []string{filepath.FromSlash("/home/me/.claude-work")},
+		ClientDir: filepath.FromSlash("/home/me/.client-ai"), OtherScopes: []string{filepath.FromSlash("/home/me/.claude-work")},
 		HookProgram: "/bin/client-ai"}
 	if change != nil {
 		change(&s)

@@ -9,10 +9,12 @@ import (
 	"strings"
 
 	"go.yaml.in/yaml/v3"
+
+	"github.com/3shu/client-ai/internal/i18n"
 )
 
-// Hidden replaces a value that must not be shown.
-const Hidden = "(valor oculto)"
+// Hidden is what replaces a value that must not be shown.
+func Hidden() string { return i18n.T("(hidden value)", "(valor oculto)") }
 
 // secretValue matches well-known credential formats. The patterns favor
 // catching a pasted credential over avoiding false positives.
@@ -78,10 +80,10 @@ func sensitiveKey(key string) bool {
 // Redact replaces every known credential format in s with Hidden. It is
 // meant for text that will be shown or logged.
 func Redact(s string) string {
-	s = pemBlock.ReplaceAllString(s, Hidden)
-	s = assignment.ReplaceAllString(s, "${1}"+Hidden)
+	s = pemBlock.ReplaceAllString(s, Hidden())
+	s = assignment.ReplaceAllString(s, "${1}"+Hidden())
 	for _, re := range secretValue {
-		s = re.ReplaceAllString(s, Hidden)
+		s = re.ReplaceAllString(s, Hidden())
 	}
 	return s
 }
@@ -116,7 +118,7 @@ func scan(n *yaml.Node, path, key string, out *[]Finding) {
 			k, v := n.Content[i], n.Content[i+1]
 			if LooksLikeSecret("", k.Value) {
 				// A credential pasted as a key: do not repeat it in the path.
-				*out = append(*out, Finding{Path: join(path, Hidden), Line: k.Line, Col: k.Column})
+				*out = append(*out, Finding{Path: join(path, Hidden()), Line: k.Line, Col: k.Column})
 				continue
 			}
 			scan(v, join(path, k.Value), k.Value, out)

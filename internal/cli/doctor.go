@@ -16,6 +16,7 @@ import (
 
 	"github.com/3shu/client-ai/internal/claude"
 	"github.com/3shu/client-ai/internal/core"
+	"github.com/3shu/client-ai/internal/i18n"
 	"github.com/3shu/client-ai/internal/platform"
 	"github.com/3shu/client-ai/internal/storage"
 )
@@ -34,7 +35,7 @@ const (
 func (s checkStatus) label() string {
 	switch s {
 	case statusWarn:
-		return "AVISO"
+		return i18n.T("WARNING", "AVISO")
 	case statusError:
 		return "ERROR"
 	}
@@ -50,12 +51,17 @@ type check struct {
 
 func newDoctorCmd(d Deps) *cobra.Command {
 	return &cobra.Command{
-		Use:   "doctor",
-		Short: "Comprueba el sistema, la configuración y cada instancia de Claude Code",
-		Long: `Comprueba el sistema operativo, Git, el sandbox de Claude Code, ~/.client-ai y sus permisos, la base de datos, la
+		Use: "doctor",
+		Short: i18n.T("Check the system, the configuration and each Claude Code instance",
+			"Comprueba el sistema, la configuración y cada instancia de Claude Code"),
+		Long: i18n.T(`Checks the operating system, Git, the Claude Code sandbox, ~/.client-ai and its permissions, the database, the
+configuration, the differences between the YAML files and the database, and each Claude Code instance
+with "auth status". It only reads: it changes nothing. Exits with a non-zero code if
+something fails.`,
+			`Comprueba el sistema operativo, Git, el sandbox de Claude Code, ~/.client-ai y sus permisos, la base de datos, la
 configuración, las diferencias entre los YAML y la base, y cada instancia de Claude Code
 con «auth status». Solo lee: no modifica nada. Termina con un código distinto de cero si
-algo falla.`,
+algo falla.`),
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			ctx := cmd.Context()
@@ -71,10 +77,10 @@ func runDoctor(ctx context.Context, d Deps, out io.Writer) error {
 	var checks []check
 	add := func(c check) { checks = append(checks, c) }
 
-	add(check{name: "Sistema", detail: runtime.GOOS + "/" + runtime.GOARCH})
+	add(check{name: i18n.T("System", "Sistema"), detail: runtime.GOOS + "/" + runtime.GOARCH})
 	if v, err := d.git().Version(ctx); err != nil {
-		add(check{name: "Git", status: statusError, detail: "no se puede ejecutar git: " + err.Error(),
-			hint: "Instala Git y comprueba que está en el PATH."})
+		add(check{name: "Git", status: statusError, detail: i18n.T("git cannot be run: ", "no se puede ejecutar git: ") + err.Error(),
+			hint: i18n.T("Install Git and check that it is in the PATH.", "Instala Git y comprueba que está en el PATH.")})
 	} else {
 		add(check{name: "Git", detail: v})
 	}
@@ -83,7 +89,7 @@ func runDoctor(ctx context.Context, d Deps, out io.Writer) error {
 	var diags core.Diagnostics
 	st, err := loadState(d)
 	if err != nil {
-		add(check{name: "Directorios", status: statusError, detail: err.Error()})
+		add(check{name: i18n.T("Folders", "Directorios"), status: statusError, detail: err.Error()})
 	} else {
 		add(checkLayout(st))
 		add(checkPermissions(st))
@@ -111,10 +117,10 @@ func runDoctor(ctx context.Context, d Deps, out io.Writer) error {
 	}
 	fmt.Fprintln(out)
 	if failed > 0 {
-		fmt.Fprintf(out, "%d comprobaciones fallaron.\n", failed)
+		fmt.Fprintf(out, i18n.T("%d checks failed.\n", "%d comprobaciones fallaron.\n"), failed)
 		return errReported
 	}
-	fmt.Fprintln(out, "Todo en orden.")
+	fmt.Fprintln(out, i18n.T("Everything is in order.", "Todo en orden."))
 	return nil
 }
 
@@ -144,10 +150,11 @@ func checkLayout(st *state) check {
 		}
 	}
 	if len(missing) > 0 {
-		return check{name: "Directorios", status: statusError, detail: "faltan " + strings.Join(missing, ", "),
-			hint: "Ejecuta client-ai init: crea lo que falta y no toca lo demás."}
+		return check{name: i18n.T("Folders", "Directorios"), status: statusError, detail: i18n.T("missing ", "faltan ") + strings.Join(missing, ", "),
+			hint: i18n.T("Run client-ai init: it creates what is missing and leaves the rest alone.",
+				"Ejecuta client-ai init: crea lo que falta y no toca lo demás.")}
 	}
-	return check{name: "Directorios", detail: st.display(st.paths.Root)}
+	return check{name: i18n.T("Folders", "Directorios"), detail: st.display(st.paths.Root)}
 }
 
 // checkSandbox reports whether Claude Code can isolate commands. Without a
@@ -160,9 +167,9 @@ func checkSandbox(info platform.SandboxInfo) check {
 	c.status, c.hint = statusWarn, info.Hint
 	switch {
 	case len(info.Missing) > 0:
-		c.detail = "no disponible: falta " + strings.Join(info.Missing, ", ")
+		c.detail = i18n.T("not available: missing ", "no disponible: falta ") + strings.Join(info.Missing, ", ")
 	default:
-		c.detail = "no disponible en este sistema"
+		c.detail = i18n.T("not available on this system", "no disponible en este sistema")
 	}
 	return c
 }
@@ -172,31 +179,31 @@ func checkSandbox(info platform.SandboxInfo) check {
 func checkPermissions(st *state) check {
 	found, err := platform.CheckPrivate(st.paths.Root)
 	if err != nil {
-		return check{name: "Permisos", status: statusError, detail: err.Error()}
+		return check{name: i18n.T("Permissions", "Permisos"), status: statusError, detail: err.Error()}
 	}
 	if len(found) > 0 {
 		shown := make([]string, 0, 6)
 		for i, f := range found {
 			if i == 5 {
-				shown = append(shown, fmt.Sprintf("y %d más", len(found)-5))
+				shown = append(shown, fmt.Sprintf(i18n.T("and %d more", "y %d más"), len(found)-5))
 				break
 			}
 			shown = append(shown, fmt.Sprintf("%s (%s)", st.display(f.Path), f.Detail))
 		}
-		return check{name: "Permisos", status: statusError,
-			detail: "accesibles para otros usuarios: " + strings.Join(shown, ", "),
+		return check{name: i18n.T("Permissions", "Permisos"), status: statusError,
+			detail: i18n.T("accessible to other users: ", "accesibles para otros usuarios: ") + strings.Join(shown, ", "),
 			hint:   platform.PrivateHint(st.paths.Root)}
 	}
-	return check{name: "Permisos", detail: "solo tu usuario tiene acceso"}
+	return check{name: i18n.T("Permissions", "Permisos"), detail: i18n.T("only your user has access", "solo tu usuario tiene acceso")}
 }
 
 // checkDatabase opens the database read-only. The store is nil when it
 // cannot be used for the next checks.
 func checkDatabase(st *state) (*storage.Store, check) {
-	c := check{name: "Base de datos"}
+	c := check{name: i18n.T("Database", "Base de datos")}
 	s, err := storage.OpenReadOnly(st.paths.Database())
 	if err != nil {
-		c.status, c.detail, c.hint = statusError, err.Error(), "Ejecuta client-ai init para crearla."
+		c.status, c.detail, c.hint = statusError, err.Error(), i18n.T("Run client-ai init to create it.", "Ejecuta client-ai init para crearla.")
 		return nil, c
 	}
 	v, err := s.Version(context.Background())
@@ -204,13 +211,13 @@ func checkDatabase(st *state) (*storage.Store, check) {
 	case err != nil:
 		c.status, c.detail = statusError, err.Error()
 	case v < storage.LatestVersion():
-		c.status, c.detail = statusError, fmt.Sprintf("versión %d; este client-ai usa la %d", v, storage.LatestVersion())
-		c.hint = "Ejecuta client-ai init para actualizarla."
+		c.status, c.detail = statusError, fmt.Sprintf(i18n.T("version %d; this client-ai uses %d", "versión %d; este client-ai usa la %d"), v, storage.LatestVersion())
+		c.hint = i18n.T("Run client-ai init to update it.", "Ejecuta client-ai init para actualizarla.")
 	case v > storage.LatestVersion():
-		c.status, c.detail = statusError, fmt.Sprintf("versión %d, más nueva que la de este client-ai (%d)", v, storage.LatestVersion())
-		c.hint = "Actualiza client-ai."
+		c.status, c.detail = statusError, fmt.Sprintf(i18n.T("version %d, newer than the one of this client-ai (%d)", "versión %d, más nueva que la de este client-ai (%d)"), v, storage.LatestVersion())
+		c.hint = i18n.T("Update client-ai.", "Actualiza client-ai.")
 	default:
-		c.detail = fmt.Sprintf("%s, versión %d", st.display(s.Path()), v)
+		c.detail = fmt.Sprintf(i18n.T("%s, version %d", "%s, versión %d"), st.display(s.Path()), v)
 		return s, c
 	}
 	s.Close()
@@ -226,19 +233,20 @@ func checkConfig(diags core.Diagnostics) check {
 	}
 	switch {
 	case errs > 0:
-		return check{name: "Configuración", status: statusError,
-			detail: fmt.Sprintf("%d errores; se muestran abajo", errs), hint: "También con client-ai config validate."}
+		return check{name: i18n.T("Configuration", "Configuración"), status: statusError,
+			detail: fmt.Sprintf(i18n.T("%d errors; they are shown below", "%d errores; se muestran abajo"), errs), hint: i18n.T("Also with client-ai config validate.", "También con client-ai config validate.")}
 	case len(diags) > 0:
-		return check{name: "Configuración", status: statusWarn, detail: fmt.Sprintf("%d avisos; se muestran abajo", len(diags))}
+		return check{name: i18n.T("Configuration", "Configuración"), status: statusWarn, detail: fmt.Sprintf(i18n.T("%d warnings; they are shown below", "%d avisos; se muestran abajo"), len(diags))}
 	}
-	return check{name: "Configuración", detail: "válida"}
+	return check{name: i18n.T("Configuration", "Configuración"), detail: i18n.T("valid", "válida")}
 }
 
 // checkCopy compares the YAML files, which are the source of truth, with
 // their copy in SQLite. It only reports; nothing is corrected.
 func checkCopy(ctx context.Context, st *state, s *storage.Store) []check {
-	const name = "YAML y base"
-	const hint = "Los YAML mandan; la base es una copia y doctor no la corrige."
+	name := i18n.T("YAML and database", "YAML y base")
+	hint := i18n.T("The YAML files rule; the database is a copy and doctor does not correct it.",
+		"Los YAML mandan; la base es una copia y doctor no la corrige.")
 	stored, err := s.ListProjects(ctx)
 	if err != nil {
 		return []check{{name: name, status: statusError, detail: err.Error()}}
@@ -258,15 +266,15 @@ func checkCopy(ctx context.Context, st *state, s *storage.Store) []check {
 		seen[p.ID] = true
 		c, ok := byID[p.ID]
 		if !ok {
-			diffs = append(diffs, fmt.Sprintf("el proyecto %s está en %s pero no en la base", p.ID, st.display(p.File)))
+			diffs = append(diffs, fmt.Sprintf(i18n.T("project %s is in %s but not in the database", "el proyecto %s está en %s pero no en la base"), p.ID, st.display(p.File)))
 			continue
 		}
 		var fields []string
 		if c.Organization != p.Organization {
-			fields = append(fields, fmt.Sprintf("ámbito %s ≠ %s", scopeName(p.Organization), scopeName(c.Organization)))
+			fields = append(fields, fmt.Sprintf(i18n.T("scope %s ≠ %s", "ámbito %s ≠ %s"), scopeName(p.Organization), scopeName(c.Organization)))
 		}
 		if c.Path != p.Path {
-			fields = append(fields, fmt.Sprintf("ruta %s ≠ %s", p.Path, c.Path))
+			fields = append(fields, fmt.Sprintf(i18n.T("path %s ≠ %s", "ruta %s ≠ %s"), p.Path, c.Path))
 		}
 		if c.Remote != p.Remote {
 			fields = append(fields, fmt.Sprintf("remote %q ≠ %q", p.Remote, c.Remote))
@@ -275,12 +283,13 @@ func checkCopy(ctx context.Context, st *state, s *storage.Store) []check {
 			fields = append(fields, fmt.Sprintf("depends_on [%s] ≠ [%s]", strings.Join(p.DependsOn, ", "), strings.Join(c.DependsOn, ", ")))
 		}
 		if len(fields) > 0 {
-			diffs = append(diffs, fmt.Sprintf("el proyecto %s difiere (YAML ≠ base): %s", p.ID, strings.Join(fields, "; ")))
+			diffs = append(diffs, fmt.Sprintf(i18n.T("project %s differs (YAML ≠ database): %s", "el proyecto %s difiere (YAML ≠ base): %s"), p.ID, strings.Join(fields, "; ")))
 		}
 	}
 	for _, p := range stored {
 		if !seen[p.ID] {
-			diffs = append(diffs, fmt.Sprintf("el proyecto %s está en la base pero no en projects/ (o su YAML tiene errores)", p.ID))
+			diffs = append(diffs, fmt.Sprintf(i18n.T("project %[1]s is in the database but not in projects/ (or its YAML has errors); to remove it: client-ai rmp %[1]s",
+				"el proyecto %[1]s está en la base pero no en projects/ (o su YAML tiene errores); para quitarlo: client-ai rmp %[1]s"), p.ID))
 		}
 	}
 	orgSeen := map[string]bool{}
@@ -289,11 +298,11 @@ func checkCopy(ctx context.Context, st *state, s *storage.Store) []check {
 	}
 	for _, o := range storedOrgs {
 		if !orgSeen[o.ID] {
-			diffs = append(diffs, fmt.Sprintf("la organización %s está en la base pero no en organizations/", o.ID))
+			diffs = append(diffs, fmt.Sprintf(i18n.T("organization %s is in the database but not in organizations/", "la organización %s está en la base pero no en organizations/"), o.ID))
 		}
 	}
 	if len(diffs) == 0 {
-		return []check{{name: name, detail: fmt.Sprintf("coinciden; proyectos registrados: %d", len(stored))}}
+		return []check{{name: name, detail: fmt.Sprintf(i18n.T("they match; registered projects: %d", "coinciden; proyectos registrados: %d"), len(stored))}}
 	}
 	out := make([]check, len(diffs))
 	for i, d := range diffs {
@@ -332,8 +341,8 @@ func sameSet(a, b []string) bool {
 func checkInstances(ctx context.Context, d Deps, st *state) []check {
 	cfg, _ := core.LoadConfig(st.paths.ConfigFile())
 	if cfg == nil || len(cfg.Instances) == 0 {
-		return []check{{name: "Instancias", status: statusError, detail: "config.yaml no registra instancias de Claude Code",
-			hint: "Revisa config.yaml con client-ai config validate."}}
+		return []check{{name: i18n.T("Instances", "Instancias"), status: statusError, detail: i18n.T("config.yaml registers no Claude Code instances", "config.yaml no registra instancias de Claude Code"),
+			hint: i18n.T("Check config.yaml with client-ai config validate.", "Revisa config.yaml con client-ai config validate.")}}
 	}
 	scopesOf := map[string][]string{}
 	for scope, name := range cfg.Scopes {
@@ -349,7 +358,7 @@ func checkInstances(ctx context.Context, d Deps, st *state) []check {
 	for _, n := range names {
 		inst := cfg.Instances[n]
 		sort.Strings(scopesOf[n])
-		c := check{name: "Instancia " + n}
+		c := check{name: i18n.T("Instance ", "Instancia ") + n}
 		if len(scopesOf[n]) > 0 {
 			c.name += " (" + strings.Join(scopesOf[n], ", ") + ")"
 		}
@@ -364,8 +373,9 @@ func checkInstances(ctx context.Context, d Deps, st *state) []check {
 func checkInstance(ctx context.Context, d Deps, st *state, inst core.ClaudeInstance, c *check) {
 	want := instanceDir(st, inst)
 	if inst.Executable == "" {
-		c.status, c.detail = statusError, "sin ejecutable en config.yaml"
-		c.hint = "Escribe claude.instances." + inst.Name + ".executable con la ruta absoluta de Claude Code."
+		c.status, c.detail = statusError, i18n.T("no executable in config.yaml", "sin ejecutable en config.yaml")
+		c.hint = i18n.T("Write claude.instances."+inst.Name+".executable with the absolute path of Claude Code.",
+			"Escribe claude.instances."+inst.Name+".executable con la ruta absoluta de Claude Code.")
 		return
 	}
 	ctx, cancel := context.WithTimeout(ctx, probeTimeout)
@@ -373,20 +383,23 @@ func checkInstance(ctx context.Context, d Deps, st *state, inst core.ClaudeInsta
 	status, err := d.prober().AuthStatus(ctx, inst)
 	switch {
 	case errors.Is(err, claude.ErrExecutableMissing):
-		c.status, c.detail = statusError, "el ejecutable no existe: "+inst.Executable
-		c.hint = "Corrige claude.instances." + inst.Name + ".executable en config.yaml. Esta instancia no se sustituye por otra."
+		c.status, c.detail = statusError, i18n.T("the executable does not exist: ", "el ejecutable no existe: ")+inst.Executable
+		c.hint = i18n.T("Correct claude.instances."+inst.Name+".executable in config.yaml. This instance is not replaced by another one.",
+			"Corrige claude.instances."+inst.Name+".executable en config.yaml. Esta instancia no se sustituye por otra.")
 	case err != nil:
 		c.status, c.detail = statusError, err.Error()
-		c.hint = "Comprueba que esa instancia de Claude Code funciona. Esta instancia no se sustituye por otra."
+		c.hint = i18n.T("Check that this Claude Code instance works. This instance is not replaced by another one.",
+			"Comprueba que esa instancia de Claude Code funciona. Esta instancia no se sustituye por otra.")
 	case !platform.SamePath(status.ConfigDirectory, want):
 		c.status = statusError
-		c.detail = fmt.Sprintf("informa el directorio %s, pero config.yaml registra %s", status.ConfigDirectory, want)
-		c.hint = "Corrige claude.instances." + inst.Name + ".config_dir en config.yaml."
+		c.detail = fmt.Sprintf(i18n.T("it reports the directory %s, but config.yaml registers %s", "informa el directorio %s, pero config.yaml registra %s"), status.ConfigDirectory, want)
+		c.hint = i18n.T("Correct claude.instances."+inst.Name+".config_dir in config.yaml.", "Corrige claude.instances."+inst.Name+".config_dir en config.yaml.")
 	case !status.LoggedIn:
-		c.status, c.detail = statusError, "sin sesión iniciada en "+st.display(want)
-		c.hint = "Abre esa instancia de Claude Code e inicia sesión. Esta instancia no se sustituye por otra."
+		c.status, c.detail = statusError, i18n.T("not logged in at ", "sin sesión iniciada en ")+st.display(want)
+		c.hint = i18n.T("Open this Claude Code instance and log in. This instance is not replaced by another one.",
+			"Abre esa instancia de Claude Code e inicia sesión. Esta instancia no se sustituye por otra.")
 	default:
-		c.detail = "sesión iniciada en " + st.display(want)
+		c.detail = i18n.T("logged in at ", "sesión iniciada en ") + st.display(want)
 	}
 }
 

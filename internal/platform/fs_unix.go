@@ -6,6 +6,8 @@ import (
 	"fmt"
 	"io/fs"
 	"os"
+
+	"github.com/3shu/client-ai/internal/i18n"
 )
 
 const foldEnvCase = false
@@ -28,5 +30,6 @@ func openTo(_ string, e fs.DirEntry) (string, bool, error) {
 }
 
 func privateHint(root string) string {
-	return fmt.Sprintf("Restringe el acceso: chmod -R go-rwx %s (carpetas %o, archivos %o).", root, SecureDirPerm, SecureFilePerm)
+	return fmt.Sprintf(i18n.T("Restrict the access: chmod -R go-rwx %s (folders %o, files %o).",
+		"Restringe el acceso: chmod -R go-rwx %s (carpetas %o, archivos %o)."), root, SecureDirPerm, SecureFilePerm)
 }

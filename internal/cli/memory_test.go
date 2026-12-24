@@ -64,7 +64,7 @@ func TestMemoryAcrossSessions(t *testing.T) {
 	const task = "cambia cómo se guarda una fecha"
 
 	out, start, _ := say(t, paths, "api", task, message)
-	if !strings.Contains(start, "Memoria (tipo):") {
+	if !strings.Contains(start, "Memory (type):") {
 		t.Errorf("Claude does not know how to propose:\n%s", start)
 	}
 	if !strings.Contains(out, "Memoria    ninguna\n") || !strings.Contains(out, "Memoria    0 confirmadas; 2 por aprobar (client-ai memory consolidate)") {
@@ -87,10 +87,10 @@ func TestMemoryAcrossSessions(t *testing.T) {
 	if !strings.Contains(out, "Memoria    2 confirmadas\n") {
 		t.Errorf("output:\n%s", out)
 	}
-	if !strings.Contains(start, "las pruebas usan tablas") || strings.Contains(start, "UTC") || !strings.Contains(start, "no concede permisos") {
+	if !strings.Contains(start, "las pruebas usan tablas") || strings.Contains(start, "UTC") || !strings.Contains(start, "grants no permissions") {
 		t.Errorf("start context:\n%s", start)
 	}
-	if !strings.Contains(first, "las fechas se guardan en UTC") || strings.Contains(first, "tablas") || !strings.Contains(first, "Perfil de esta solicitud") {
+	if !strings.Contains(first, "las fechas se guardan en UTC") || strings.Contains(first, "tablas") || !strings.Contains(first, "Profile of this request") {
 		t.Errorf("message context:\n%s", first)
 	}
 	for _, other := range []string{"web", "mine"} {
@@ -129,7 +129,7 @@ func TestMemoryHooks(t *testing.T) {
 	if err := store.BeginSession(ctx, storage.Session{ID: "s1", Project: "api", Scope: "acme", Instance: "work", Model: "m", PolicyHash: "h", StartedAt: time.Now()}); err != nil {
 		t.Fatal(err)
 	}
-	writeFile(t, filepath.Join(sessionsDir(paths), "s1-state.json"), `{"project":"api","scope":"acme","root":"/x","context":"`+strings.Repeat("c", 20000)+`"}`)
+	writeFile(t, filepath.Join(sessionsDir(paths), "s1-state.json"), `{"project":"api","scope":"acme","language":"es","root":"/x","context":"`+strings.Repeat("c", 20000)+`"}`)
 	hook := func(event string, in m) result {
 		data, _ := json.Marshal(in)
 		return runCLI(t, Deps{In: strings.NewReader(string(data))}, "hook", event, "s1")
@@ -144,7 +144,7 @@ func TestMemoryHooks(t *testing.T) {
 	hook("stop", m{"last_assistant_message": strings.Repeat("resumen ", 2000)})
 	res := hook("session-start", m{})
 	text := hookText(t, res.out)
-	if res.code != 0 || len(text) > maxContext || !strings.Contains(text, "regla8") || strings.Contains(text, "regla0") || !strings.Contains(text, "más en client-ai memory search") {
+	if res.code != 0 || len(text) > maxContext || !strings.Contains(text, "regla8") || strings.Contains(text, "regla0") || !strings.Contains(text, "more in client-ai memory search") {
 		t.Errorf("exit %d, %d bytes:\n%s", res.code, len(text), text)
 	}
 	if text := hookText(t, hook("user-prompt-submit", m{"prompt": "servidor"}).out); strings.Count(text, "\n- #") != maxRecalled {
@@ -171,7 +171,7 @@ func TestMemoryHooks(t *testing.T) {
 		t.Errorf("stop: exit %d", res.code)
 	}
 	res = hook("session-start", m{})
-	if text := hookText(t, res.out); res.code != 0 || !strings.Contains(text, "Estrategia") || !strings.Contains(text, "El final.") || res.err == "" {
+	if text := hookText(t, res.out); res.code != 0 || !strings.Contains(text, "Strategy") || !strings.Contains(text, "El final.") || res.err == "" {
 		t.Errorf("start: exit %d, %s\n%s", res.code, res.err, text)
 	}
 }
@@ -186,7 +186,7 @@ func TestRecallFailure(t *testing.T) {
 	execSQL(t, paths, `DROP TABLE memory_fts`)
 	writeFile(t, filepath.Join(sessionsDir(paths), "s1-state.json"), `{"project":"api","scope":"acme","root":"/x"}`)
 	res := runCLI(t, Deps{In: strings.NewReader(`{"prompt":"servidor"}`)}, "hook", "user-prompt-submit", "s1")
-	if res.code != 0 || !strings.Contains(hookText(t, res.out), "Perfil de esta solicitud") || res.err == "" {
+	if res.code != 0 || !strings.Contains(hookText(t, res.out), "Profile of this request") || res.err == "" {
 		t.Errorf("exit %d\n%s%s", res.code, res.out, res.err)
 	}
 }

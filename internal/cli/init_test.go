@@ -223,7 +223,7 @@ func TestInitTwiceChangesNothing(t *testing.T) {
 	if d := diffSnapshots(before, snapshot(t, home)); len(d) > 0 {
 		t.Fatalf("second init changed files:\n%s", strings.Join(d, "\n"))
 	}
-	if strings.Contains(res.out, "Creado") || !strings.Contains(res.out, "Sin cambios") {
+	if strings.Contains(res.out, "Created") || !strings.Contains(res.out, "Unchanged") {
 		t.Errorf("second run output:\n%s", res.out)
 	}
 }
@@ -300,7 +300,7 @@ func TestInitInteractiveWorkDir(t *testing.T) {
 	if res.code != 0 {
 		t.Fatalf("exit %d: %s", res.code, res.err)
 	}
-	if !strings.Contains(res.out, "instancia de trabajo para acme") {
+	if !strings.Contains(res.out, "work instance for acme") {
 		t.Errorf("no prompt in output:\n%s", res.out)
 	}
 	cfg, _ := core.LoadConfig(filepath.Join(home, ".client-ai", "config.yaml"))
@@ -320,18 +320,18 @@ func TestInitErrorsWriteNothing(t *testing.T) {
 			args: func(h string) []string {
 				return []string{"init", "--work-config-dir", filepath.Join(h, ".claude-work")}
 			},
-			wantErr: "solo se usan con --org"},
+			wantErr: "only used with --org"},
 		{name: "org remote without org",
 			args:    func(string) []string { return []string{"init", "--org-remote", "github.com/acme/*"} },
-			wantErr: "solo se usan con --org"},
+			wantErr: "only used with --org"},
 		{name: "org without remote",
 			args: func(h string) []string {
 				return []string{"init", "--org", "acme", "--work-config-dir", filepath.Join(h, ".claude-work")}
 			},
-			wantErr: "falta --org-remote"},
+			wantErr: "--org-remote is missing"},
 		{name: "org personal",
 			args:    func(string) []string { return []string{"init", "--org", "personal", "--org-remote", "github.com/me/*"} },
-			wantErr: "reservado"},
+			wantErr: "reserved"},
 		{name: "invalid org id",
 			args:    func(string) []string { return []string{"init", "--org", "Acme", "--org-remote", "github.com/acme/*"} },
 			wantErr: "invalid identifier"},
@@ -339,10 +339,10 @@ func TestInitErrorsWriteNothing(t *testing.T) {
 			args: func(h string) []string {
 				return []string{"init", "--org", "acme", "--org-remote", "https://github.com/acme/*", "--work-config-dir", filepath.Join(h, ".claude-work")}
 			},
-			wantErr: "no está normalizado"},
+			wantErr: "not normalized"},
 		{name: "org without work dir, not interactive",
 			args:    func(string) []string { return []string{"init", "--org", "acme", "--org-remote", "github.com/acme/*"} },
-			wantErr: "falta --work-config-dir"},
+			wantErr: "--work-config-dir is missing"},
 		{name: "work dir equals personal dir",
 			args: func(h string) []string {
 				return []string{"init", "--org", "acme", "--org-remote", "github.com/acme/*", "--work-config-dir", filepath.Join(h, ".claude")}
@@ -352,22 +352,22 @@ func TestInitErrorsWriteNothing(t *testing.T) {
 			args: func(string) []string {
 				return []string{"init", "--org", "acme", "--org-remote", "github.com/acme/*", "--work-config-dir", "~/.claude-work"}
 			},
-			wantErr: "sin ~"},
+			wantErr: "without ~"},
 		{name: "work dir missing",
 			args: func(h string) []string {
 				return []string{"init", "--org", "acme", "--org-remote", "github.com/acme/*", "--work-config-dir", filepath.Join(h, ".claude-nope")}
 			},
-			wantErr: "no existe"},
+			wantErr: "does not exist"},
 		{name: "personal dir missing",
 			args:    func(string) []string { return []string{"init"} },
 			setup:   func(t *testing.T, h string) { os.RemoveAll(filepath.Join(h, ".claude")) },
 			wantErr: "--personal-config-dir"},
 		{name: "claude relative",
 			args:    func(string) []string { return []string{"init", "--claude", "bin/claude"} },
-			wantErr: "ruta absoluta"},
+			wantErr: "absolute path"},
 		{name: "claude missing",
 			args:    func(h string) []string { return []string{"init", "--claude", filepath.Join(h, "nope", "claude")} },
-			wantErr: "no se puede usar el ejecutable"},
+			wantErr: "cannot be used"},
 		{name: "claude not on PATH",
 			args:    func(string) []string { return []string{"init"} },
 			setup:   func(t *testing.T, h string) { t.Setenv("PATH", h) },
@@ -409,7 +409,7 @@ func TestInitKeepsExistingConfig(t *testing.T) {
 	if !bytes.Equal(before, after) {
 		t.Fatal("init --org overwrote config.yaml")
 	}
-	for _, want := range []string{"no se aplicaron", "acme: work"} {
+	for _, want := range []string{"were not applied", "acme: work"} {
 		if !strings.Contains(res.out, want) {
 			t.Errorf("output does not contain %q:\n%s", want, res.out)
 		}
@@ -435,7 +435,7 @@ func TestInitDoesNotOverwriteOrganization(t *testing.T) {
 	if !bytes.Equal(before, after) {
 		t.Fatal("init overwrote policy.yaml")
 	}
-	if !strings.Contains(res.out, "no se aplicaron") {
+	if !strings.Contains(res.out, "were not applied") {
 		t.Errorf("output does not warn about ignored flags:\n%s", res.out)
 	}
 }

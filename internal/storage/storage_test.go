@@ -231,7 +231,7 @@ func TestLoadMigrationsRejectsBadNames(t *testing.T) {
 		{"gap", fstest.MapFS{"migrations/0001_a.sql": sql, "migrations/0003_c.sql": sql}, "0002"},
 		{"starts at two", fstest.MapFS{"migrations/0002_b.sql": sql}, "0001"},
 		{"repeated number", fstest.MapFS{"migrations/0001_a.sql": sql, "migrations/0001_b.sql": sql}, "0002"},
-		{"bad name", fstest.MapFS{"migrations/1_a.sql": sql}, "NNNN_name.sql"},
+		{"bad name", fstest.MapFS{"migrations/1_a.sql": sql}, "NNNN_nombre.sql"},
 		{"other file", fstest.MapFS{"migrations/0001_a.sql": sql, "migrations/README.md": sql}, "README.md"},
 	}
 	for _, tt := range tests {
@@ -256,7 +256,7 @@ func TestUpsertOrganization(t *testing.T) {
 		{"update name", Organization{ID: "acme", Name: "Acme Corp"}, ""},
 		{"second", Organization{ID: "globex"}, ""},
 		{"personal is reserved", Organization{ID: "personal"}, "reservado"},
-		{"invalid id", Organization{ID: "Acme"}, "invalid identifier"},
+		{"invalid id", Organization{ID: "Acme"}, "identificador no válido"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -307,7 +307,7 @@ func TestUpsertProject(t *testing.T) {
 		{"repeated dependency", Project{ID: "u", Organization: "acme", Path: src("u"), DependsOn: []string{"api", "api"}}, "repetida"},
 		{"duplicate path", Project{ID: "copy", Path: src("notes")}, "UNIQUE"},
 		{"relative path", Project{ID: "rel", Path: "src/rel"}, "no es absoluta"},
-		{"invalid id", Project{ID: "My App", Path: src("my-app")}, "invalid identifier"},
+		{"invalid id", Project{ID: "My App", Path: src("my-app")}, "identificador no válido"},
 		{"organization personal", Project{ID: "p", Organization: "personal", Path: src("p")}, "no lleva organización"},
 		{"scope change with dependents", Project{ID: "api", Organization: "globex", Path: src("api")}, "cannot change the scope"},
 		{"scope change of a dependent", Project{ID: "web", Organization: "globex", Path: src("web")}, ""},

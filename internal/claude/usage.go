@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 
+	"github.com/3shu/client-ai/internal/i18n"
 	"github.com/3shu/client-ai/internal/storage"
 )
 
@@ -36,7 +37,7 @@ func ReadUsage(r io.Reader) (*storage.Usage, string, error) {
 		if err := dec.Decode(&raw); err == io.EOF {
 			break
 		} else if err != nil {
-			return nil, "", fmt.Errorf("la transcripción no se puede leer: %w", err)
+			return nil, "", fmt.Errorf(i18n.T("the transcript cannot be read: %w", "la transcripción no se puede leer: %w"), err)
 		}
 		var kind struct {
 			Type string `json:"type"`
@@ -46,7 +47,7 @@ func ReadUsage(r io.Reader) (*storage.Usage, string, error) {
 		}
 		var l line
 		if err := json.Unmarshal(raw, &l); err != nil {
-			return nil, "", fmt.Errorf("la transcripción no tiene el formato esperado: %w", err)
+			return nil, "", fmt.Errorf(i18n.T("the transcript does not have the expected format: %w", "la transcripción no tiene el formato esperado: %w"), err)
 		}
 		m := l.Message
 		if m.Model == "<synthetic>" { // written by Claude Code, not by a model
@@ -54,12 +55,12 @@ func ReadUsage(r io.Reader) (*storage.Usage, string, error) {
 		}
 		u := m.Usage
 		if m.ID == "" || u == nil || u.Input == nil || u.Output == nil || *u.Input < 0 || *u.Output < 0 || u.CacheCreation < 0 || u.CacheRead < 0 {
-			return nil, "", errors.New("la transcripción tiene una respuesta sin consumo")
+			return nil, "", errors.New(i18n.T("the transcript has an answer without usage", "la transcripción tiene una respuesta sin consumo"))
 		}
 		byID[m.ID], model = *u, m.Model
 	}
 	if len(byID) == 0 {
-		return nil, "", errors.New("la transcripción no tiene respuestas")
+		return nil, "", errors.New(i18n.T("the transcript has no answers", "la transcripción no tiene respuestas"))
 	}
 	var total storage.Usage
 	for _, u := range byID {

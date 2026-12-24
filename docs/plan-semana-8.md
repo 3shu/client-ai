@@ -180,7 +180,7 @@ Cada tarea empieza por sus pruebas y termina con `gofmt -l .`, `go vet ./...` y 
 | 7 | `start --resume` y hooks | Dos tareas alternadas reciben cada una su resumen; rama distinta avisa; tarea cerrada o ajena se rechaza | Sí |
 | 8 | `workflow list`, `verify`, `drop` y la pregunta al cerrar | Pasan, fallan, comando inexistente, código cambiado después o durante las pruebas; sin terminal no hacen nada; el código de salida de `start` no cambia | Sí |
 | 9 | Recorrido completo con el modelo simulado | Una tarea se interrumpe, se retoma y se cierra con evidencia, en los dos modos; instancias intactas y el repositorio solo con los cambios previstos | Sí |
-| 10 | Cierre | CI en verde en los tres tras el push de Mario; con su permiso, una sesión real en cada instancia | |
+| 10 | Cierre | CI en verde en los tres tras el push de Mario; con su permiso, una sesión real en cada instancia | Sí, salvo la instancia de trabajo |
 
 ## Recorrido completo (tarea 9)
 
@@ -198,6 +198,16 @@ Detalles que el plan no fijaba y se resolvieron al programar:
 - Con `permissions.execute: deny` y `test_command` definido, la tarea no se puede verificar ni cerrar, solo descartar. Mario lo confirmó el mismo día: la política del repositorio se cumple primero.
 - Cuenta la última verificación: si las pruebas pasan y luego fallan con el mismo código, la tarea queda sin verificar.
 - Una tarea nueva recibe el resumen de la última sesión del proyecto hasta que tiene uno propio.
+
+## Cierre (23 de diciembre de 2026)
+
+Mario cerró la semana con una comprobación pendiente: la instancia de trabajo.
+
+- **CI:** el commit `e3016c5` pasó en verde en macOS, Linux y Windows. El anterior, `87e7a9a`, no llegó a probarse en macOS porque GitHub no asignó un runner arm64; por eso las pruebas usan ahora `macos-15-intel`.
+- **Sesiones reales en la instancia personal:** tres terminadas con código 0, con su inicio y su cierre en la auditoría. Una tarea se creó, se retomó y se cerró con evidencia escrita por Mario; otra se descartó.
+- **Sin efectos en las instancias:** el `settings.json` de ninguna de las dos cambió.
+- **Sin comprobar en una sesión real:** todo el flujo en la instancia de trabajo, probado solo con el modelo simulado, y `workflow verify` con un `test_command`, porque este proyecto no lo define.
+- **Permisos:** con `execute: ask`, el valor inicial, cada comando pregunta y resulta incómodo. Mario puso `execute: allow` en su perfil personal, con las cachés de Go y sus dos hosts abiertos.
 
 ## Decisiones
 

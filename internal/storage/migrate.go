@@ -9,6 +9,8 @@ import (
 	"regexp"
 	"sort"
 	"strconv"
+
+	"github.com/3shu/client-ai/internal/i18n"
 )
 
 // Migrations live in migrations/NNNN_name.sql, numbered from 0001 without
@@ -38,25 +40,25 @@ func LatestVersion() int {
 func loadMigrations(fsys fs.FS) ([]migration, error) {
 	entries, err := fs.ReadDir(fsys, "migrations")
 	if err != nil {
-		return nil, fmt.Errorf("storage: read migrations: %w", err)
+		return nil, fmt.Errorf(i18n.T("storage: read migrations: %w", "storage: no se pueden leer las migraciones: %w"), err)
 	}
 	var ms []migration
 	for _, e := range entries {
 		m := migrationName.FindStringSubmatch(e.Name())
 		if e.IsDir() || m == nil {
-			return nil, fmt.Errorf("storage: unexpected migration file %q: use NNNN_name.sql", e.Name())
+			return nil, fmt.Errorf(i18n.T("storage: unexpected migration file %q: use NNNN_name.sql", "storage: archivo de migración no esperado %q: usa NNNN_nombre.sql"), e.Name())
 		}
 		v, _ := strconv.Atoi(m[1])
 		body, err := fs.ReadFile(fsys, path.Join("migrations", e.Name()))
 		if err != nil {
-			return nil, fmt.Errorf("storage: read migration %s: %w", e.Name(), err)
+			return nil, fmt.Errorf(i18n.T("storage: read migration %s: %w", "storage: no se puede leer la migración %s: %w"), e.Name(), err)
 		}
 		ms = append(ms, migration{version: v, name: e.Name(), sql: string(body)})
 	}
 	sort.Slice(ms, func(i, j int) bool { return ms[i].version < ms[j].version })
 	for i, m := range ms {
 		if m.version != i+1 {
-			return nil, fmt.Errorf("storage: migration %s should be number %04d: numbers start at 0001 and have no gaps", m.name, i+1)
+			return nil, fmt.Errorf(i18n.T("storage: migration %s should be number %04d: numbers start at 0001 and have no gaps", "storage: la migración %s debería ser la número %04d: los números empiezan en 0001 y no tienen huecos"), m.name, i+1)
 		}
 	}
 	return ms, nil
@@ -80,7 +82,8 @@ func (s *Store) migrate(ctx context.Context, fsys fs.FS) error {
 		return err
 	}
 	if current > len(ms) {
-		return fmt.Errorf("la base de datos %s tiene la versión %d y este client-ai solo conoce hasta la %d; actualiza client-ai", s.path, current, len(ms))
+		return fmt.Errorf(i18n.T("the database %s has version %d and this client-ai only knows up to %d; update client-ai",
+			"la base de datos %s tiene la versión %d y este client-ai solo conoce hasta la %d; actualiza client-ai"), s.path, current, len(ms))
 	}
 	for _, m := range ms[current:] {
 		if err := s.apply(ctx, m); err != nil {
@@ -92,7 +95,8 @@ func (s *Store) migrate(ctx context.Context, fsys fs.FS) error {
 
 func (s *Store) apply(ctx context.Context, m migration) error {
 	fail := func(err error) error {
-		return fmt.Errorf("no se pudo aplicar la migración %s a %s; la base sigue en la versión %d: %w", m.name, s.path, m.version-1, err)
+		return fmt.Errorf(i18n.T("migration %s could not be applied to %s; the database stays at version %d: %w",
+			"no se pudo aplicar la migración %s a %s; la base sigue en la versión %d: %w"), m.name, s.path, m.version-1, err)
 	}
 	tx, err := s.db.BeginTx(ctx, nil) // BEGIN IMMEDIATE: see dsnParams
 	if err != nil {
@@ -109,7 +113,7 @@ func (s *Store) apply(ctx context.Context, m migration) error {
 		return nil
 	}
 	if v != m.version-1 {
-		return fail(fmt.Errorf("versión inesperada %d", v))
+		return fail(fmt.Errorf(i18n.T("unexpected version %d", "versión inesperada %d"), v))
 	}
 	if _, err := tx.ExecContext(ctx, m.sql); err != nil {
 		return fail(err)

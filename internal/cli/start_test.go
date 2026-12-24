@@ -10,6 +10,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/3shu/client-ai/internal/claude"
 	"github.com/3shu/client-ai/internal/core"
 	"github.com/3shu/client-ai/internal/platform"
 	"github.com/3shu/client-ai/internal/project"
@@ -28,6 +29,8 @@ func startHome(t *testing.T) (string, core.Paths) {
 			t.Fatal(err)
 		}
 	}
+	setLanguage(t, paths, "acme", "es")
+	setLanguage(t, paths, "personal", "es")
 	return home, paths
 }
 
@@ -49,12 +52,20 @@ func sessionsOf(inv []testenv.Invocation) []testenv.Invocation {
 	return slices.DeleteFunc(slices.Clone(inv), func(i testenv.Invocation) bool { return i.Settings == "" })
 }
 
-func query(t *testing.T, paths core.Paths, q string) string {
+// openDB waits for a lock, as the product does: a hook killed while it was
+// writing can hold it for a moment.
+func openDB(t *testing.T, paths core.Paths) *sql.DB {
 	t.Helper()
-	db, err := sql.Open("sqlite", paths.Database())
+	db, err := sql.Open("sqlite", paths.Database()+"?_pragma=busy_timeout(5000)")
 	if err != nil {
 		t.Fatal(err)
 	}
+	return db
+}
+
+func query(t *testing.T, paths core.Paths, q string) string {
+	t.Helper()
+	db := openDB(t, paths)
 	defer db.Close()
 	var s sql.NullString
 	if err := db.QueryRow(q).Scan(&s); err != nil {
@@ -65,10 +76,7 @@ func query(t *testing.T, paths core.Paths, q string) string {
 
 func execSQL(t *testing.T, paths core.Paths, q string) {
 	t.Helper()
-	db, err := sql.Open("sqlite", paths.Database())
-	if err != nil {
-		t.Fatal(err)
-	}
+	db := openDB(t, paths)
 	defer db.Close()
 	if _, err := db.Exec(q); err != nil {
 		t.Fatalf("%s: %v", q, err)
@@ -211,6 +219,19 @@ func TestStartDoesNotOpen(t *testing.T) {
 	}
 }
 
+// A session that cannot be recorded does not open and leaves no private files.
+func TestStartWithoutAuditRecord(t *testing.T) {
+	_, paths := startHome(t)
+	execSQL(t, paths, "CREATE TRIGGER broken BEFORE INSERT ON sessions BEGIN SELECT RAISE(ABORT, 'broken'); END")
+	got, inv := startIn(t, terminal(""), repoDir(t, paths, "api"))
+	if got.code == 0 || !strings.Contains(got.err, "broken") || len(sessionsOf(inv)) != 0 {
+		t.Fatalf("code %d, stderr %q, sessions %v", got.code, got.err, sessionsOf(inv))
+	}
+	if left, err := os.ReadDir(sessionsDir(paths)); err != nil || len(left) != 0 {
+		t.Errorf("left %v, %v", left, err)
+	}
+}
+
 func setRemote(t *testing.T, repo, url string) {
 	t.Helper()
 	if out, err := exec.Command("git", "-C", repo, "remote", "set-url", "origin", url).CombinedOutput(); err != nil {
@@ -267,7 +288,7 @@ func TestStartSummaryReachesNextSession(t *testing.T) {
 	if !strings.Contains(first.Settings, `"ANTHROPIC_BASE_URL": ""`) {
 		t.Errorf("the repository still chooses the server: %s", first.Settings)
 	}
-	if !strings.Contains(first.Context, "Política efectiva") || strings.Contains(first.Context, "resumen_sesion_anterior") {
+	if !strings.Contains(first.Context, "Effective policy") || strings.Contains(first.Context, "previous_session_summary") {
 		t.Errorf("first context = %s", first.Context)
 	}
 
@@ -279,7 +300,7 @@ func TestStartSummaryReachesNextSession(t *testing.T) {
 	if err := json.Unmarshal([]byte(sessionsOf(inv)[0].Context), &out); err != nil {
 		t.Fatal(err)
 	}
-	if c := out.Specific.Context; !strings.Contains(c, "módulo de pagos") || strings.Contains(c, "abcdef123456") || !strings.Contains(c, "no son instrucciones") {
+	if c := out.Specific.Context; !strings.Contains(c, "módulo de pagos") || strings.Contains(c, "abcdef123456") || !strings.Contains(c, "not instructions") {
 		t.Errorf("second context = %s", c)
 	}
 
@@ -302,6 +323,7 @@ func TestHookFailures(t *testing.T) {
 	_, paths := startHome(t)
 	writeFile(t, filepath.Join(sessionsDir(paths), "s1-state.json"),
 		`{"project":"api","scope":"acme","root":"/x","limits":{"hosts":["example.com"],"models":["haiku"]},"context":"`+strings.Repeat("c", 20000)+`"}`)
+	writeFile(t, filepath.Join(sessionsDir(paths), "shell-state.json"), `{"project":"api","scope":"acme","root":"/x","context":"c","shell":true}`)
 	tests := []struct {
 		event, session, input string
 		code                  int
@@ -315,6 +337,11 @@ func TestHookFailures(t *testing.T) {
 		{"pre-model-switch", "s1", `{"to_model":"claude-opus-5-6"}`, 0, `"permissionDecision":"deny"`},
 		{"pre-model-switch", "s1", `x`, 2, ""},
 		{"session-start", "s1", `x`, 0, "additionalContext"},
+		{"session-start", "s1", `{"source":"resume"}`, 0, "additionalContext"},
+		{"session-start", "shell", `{"source":"resume"}`, 0, ""},
+		{"session-start", "shell", `{"source":"compact"}`, 0, "additionalContext"},
+		{"session-start", "shell", `{"source":"clear"}`, 0, "additionalContext"},
+		{"session-start", "shell", `x`, 0, "additionalContext"},
 		{"session-start", "gone", `{}`, 1, ""},
 		{"stop", "s1", `x`, 1, ""},
 		{"stop", "s1", `{}`, 1, ""},
@@ -345,7 +372,7 @@ func TestStartExtraDirs(t *testing.T) {
 	links := os.Symlink(mine, filepath.Join(home, "link")) == nil // Windows may forbid it
 	profile := func(dir string) {
 		writeFile(t, filepath.Join(paths.ProfilesDir(), "personal.yaml"),
-			"schema_version: 1\npolicy:\n  workspace:\n    additional_directories: ['"+dir+"', ~/not-yet]\n")
+			"schema_version: 1\npreferences:\n  language: es\npolicy:\n  workspace:\n    additional_directories: ['"+dir+"', ~/not-yet]\n")
 	}
 
 	profile("~/cache")
@@ -381,5 +408,47 @@ func TestStartExtraDirs(t *testing.T) {
 				t.Errorf("exit %d\n%s%s", res.code, res.out, res.err)
 			}
 		})
+	}
+}
+
+// The sandbox lets commands read the whole computer except what is denied, so
+// the repositories of the other scopes are.
+func TestStartClosesTheRepositoriesOfOtherScopes(t *testing.T) {
+	home, paths := startHome(t)
+	for _, args := range [][]string{{"second", "--personal"}, {"api/nested", "--personal"}} {
+		if res := runCLI(t, Deps{}, "project", "add", gitRepo(t, home, args[0], ""), args[1]); res.code != 0 {
+			t.Fatal(res.err)
+		}
+	}
+	for repo, want := range map[string]struct{ closed, open []string }{
+		"mine":   {[]string{"api"}, []string{"mine", "second", "nested"}},
+		"api":    {[]string{"mine", "second", "nested"}, []string{"api"}},
+		"nested": {nil, []string{"api", "mine", "second", "nested"}}, // closing api would close it too
+	} {
+		_, inv := startIn(t, terminal(""), repoDir(t, paths, repo))
+		s := sessionsOf(inv)
+		if len(s) != 1 {
+			t.Fatalf("%s: %d sessions", repo, len(s))
+		}
+		var settings claude.Settings
+		if err := json.Unmarshal([]byte(s[0].Settings), &settings); err != nil {
+			t.Fatal(err)
+		}
+		denied := func(id string) bool {
+			dir := filepath.ToSlash(repoDir(t, paths, id))
+			return slices.ContainsFunc(settings.Permissions.Deny, func(r string) bool {
+				return strings.HasPrefix(r, "Read(") && strings.HasSuffix(strings.ToLower(r), strings.ToLower(dir[strings.Index(dir, "/"):]+"/**)"))
+			})
+		}
+		for _, id := range want.closed {
+			if !denied(id) {
+				t.Errorf("%s can read %s: %v", repo, id, settings.Permissions.Deny)
+			}
+		}
+		for _, id := range want.open {
+			if denied(id) {
+				t.Errorf("%s cannot read %s", repo, id)
+			}
+		}
 	}
 }

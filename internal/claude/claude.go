@@ -14,6 +14,7 @@ import (
 	"strings"
 
 	"github.com/3shu/client-ai/internal/core"
+	"github.com/3shu/client-ai/internal/i18n"
 	"github.com/3shu/client-ai/internal/platform"
 )
 
@@ -33,7 +34,7 @@ type Prober interface {
 }
 
 // ErrExecutableMissing means the instance's executable cannot be run.
-var ErrExecutableMissing = errors.New("Claude Code executable not found")
+var ErrExecutableMissing error = i18n.Error{En: "Claude Code executable not found", Es: "no se encontró el ejecutable de Claude Code"}
 
 // inheritedVariable reports whether a variable belongs to Claude Code or its
 // API: account, server, model or instance.
@@ -96,9 +97,9 @@ func (p ExecProber) AuthStatus(ctx context.Context, inst core.ClaudeInstance) (A
 		if len(msg) > 300 {
 			msg = msg[:300] + "…"
 		}
-		return AuthStatus{}, fmt.Errorf("%s auth status falló: %w: %s", inst.Executable, runErr, msg)
+		return AuthStatus{}, fmt.Errorf(i18n.T("%s auth status failed: %w: %s", "%s auth status falló: %w: %s"), inst.Executable, runErr, msg)
 	}
-	return AuthStatus{}, fmt.Errorf("%s auth status no devolvió el JSON esperado: %w", inst.Executable, parseErr)
+	return AuthStatus{}, fmt.Errorf(i18n.T("%s auth status did not return the expected JSON: %w", "%s auth status no devolvió el JSON esperado: %w"), inst.Executable, parseErr)
 }
 
 // Version implements Prober.
@@ -111,7 +112,7 @@ func (p ExecProber) Version(ctx context.Context, inst core.ClaudeInstance) (Vers
 	cmd.Env = InstanceEnv(base, inst)
 	out, err := cmd.Output()
 	if err != nil {
-		return Version{}, fmt.Errorf("%s --version falló: %w", inst.Executable, err)
+		return Version{}, fmt.Errorf(i18n.T("%s --version failed: %w", "%s --version falló: %w"), inst.Executable, err)
 	}
 	return ParseVersion(string(out))
 }
@@ -120,7 +121,7 @@ func (p ExecProber) Version(ctx context.Context, inst core.ClaudeInstance) (Vers
 func parseStatus(out []byte) (AuthStatus, error) {
 	i := bytes.IndexByte(out, '{')
 	if i < 0 {
-		return AuthStatus{}, errors.New("no hay un objeto JSON en la salida")
+		return AuthStatus{}, errors.New(i18n.T("there is no JSON object in the output", "no hay un objeto JSON en la salida"))
 	}
 	var raw struct {
 		LoggedIn        *bool  `json:"loggedIn"`
@@ -130,7 +131,7 @@ func parseStatus(out []byte) (AuthStatus, error) {
 		return AuthStatus{}, err
 	}
 	if raw.LoggedIn == nil {
-		return AuthStatus{}, errors.New("falta loggedIn")
+		return AuthStatus{}, errors.New(i18n.T("loggedIn is missing", "falta loggedIn"))
 	}
 	return AuthStatus{LoggedIn: *raw.LoggedIn, ConfigDirectory: raw.ConfigDirectory}, nil
 }

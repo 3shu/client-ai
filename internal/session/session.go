@@ -21,6 +21,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/3shu/client-ai/internal/core"
+	"github.com/3shu/client-ai/internal/i18n"
 	"github.com/3shu/client-ai/internal/platform"
 	"github.com/3shu/client-ai/internal/security"
 )
@@ -72,7 +73,8 @@ func SummaryFile(paths core.Paths, scope, project string, task int64) (string, e
 
 const metaPrefix, metaSuffix = "<!-- client-ai ", " -->"
 
-// Save replaces the summary of the project and, if it has one, of the task.
+// Save replaces the summary of the project and, if it has one, of the task. Its
+// headings are in the language of the conversation it quotes.
 func Save(paths core.Paths, s Summary) error {
 	meta, err := json.Marshal(s.Meta)
 	if err != nil {
@@ -81,13 +83,13 @@ func Save(paths core.Paths, s Summary) error {
 	var b strings.Builder
 	fmt.Fprintf(&b, "%s%s%s\n\n", metaPrefix, meta, metaSuffix)
 	if s.Git.Branch != "" {
-		fmt.Fprintf(&b, "Rama: %s\n\n", clean(s.Git.Branch))
+		fmt.Fprintf(&b, "%s: %s\n\n", i18n.T("Branch", "Rama"), clean(s.Git.Branch))
 	}
-	section(&b, "Commits de la sesión", s.Git.Commits)
-	section(&b, "Archivos sin confirmar", s.Git.Files)
+	section(&b, i18n.T("Commits of the session", "Commits de la sesión"), s.Git.Commits)
+	section(&b, i18n.T("Uncommitted files", "Archivos sin confirmar"), s.Git.Files)
 	if m := strings.TrimSpace(s.Message); m != "" {
 		// Redact first: cutting could leave half a secret, unrecognizable.
-		fmt.Fprintf(&b, "Último mensaje de Claude:\n\n%s\n", Truncate(security.Redact(m), maxMessage))
+		fmt.Fprintf(&b, "%s:\n\n%s\n", i18n.T("Last message of Claude", "Último mensaje de Claude"), Truncate(security.Redact(m), maxMessage))
 	}
 	for _, task := range slices.Compact([]int64{0, s.Task}) {
 		file, err := SummaryFile(paths, s.Scope, s.Project, task)
@@ -111,7 +113,7 @@ func section(b *strings.Builder, title string, lines []string) {
 	fmt.Fprintf(b, "%s:\n", title)
 	for i, l := range lines {
 		if i == maxLines {
-			fmt.Fprintln(b, "- … y más")
+			fmt.Fprintln(b, i18n.T("- … and more", "- … y más"))
 			break
 		}
 		fmt.Fprintf(b, "- %s\n", clean(l))
@@ -134,20 +136,21 @@ func Load(paths core.Paths, scope, project string, task int64) (string, error) {
 		return "", nil
 	}
 	if err != nil {
-		return "", fmt.Errorf("no se puede leer el resumen anterior: %w", err)
+		return "", fmt.Errorf(i18n.T("the previous summary cannot be read: %w", "no se puede leer el resumen anterior: %w"), err)
 	}
 	first, body, _ := strings.Cut(string(data), "\n")
 	raw, ok := strings.CutPrefix(strings.TrimSpace(first), metaPrefix)
 	raw, ok2 := strings.CutSuffix(raw, metaSuffix)
 	var m Meta
 	if !ok || !ok2 || json.Unmarshal([]byte(raw), &m) != nil {
-		return "", fmt.Errorf("el resumen %s no tiene una cabecera válida; bórralo para empezar de nuevo", file)
+		return "", fmt.Errorf(i18n.T("the summary %s has no valid header; delete it to start again", "el resumen %s no tiene una cabecera válida; bórralo para empezar de nuevo"), file)
 	}
 	if m.Project != project || m.Scope != scope {
-		return "", fmt.Errorf("el resumen %s es de otro proyecto o ámbito (%s, %s); no se carga", file, m.Project, m.Scope)
+		return "", fmt.Errorf(i18n.T("the summary %s is from another project or scope (%s, %s); it is not loaded",
+			"el resumen %s es de otro proyecto o ámbito (%s, %s); no se carga"), file, m.Project, m.Scope)
 	}
 	if task != 0 && m.Task != task {
-		return "", fmt.Errorf("el resumen %s es de otra tarea (#%d); no se carga", file, m.Task)
+		return "", fmt.Errorf(i18n.T("the summary %s is from another task (#%d); it is not loaded", "el resumen %s es de otra tarea (#%d); no se carga"), file, m.Task)
 	}
 	return strings.TrimSpace(body), nil
 }
@@ -169,13 +172,13 @@ func Truncate(s string, n int) string {
 func mkdirPrivate(root, dir string) error {
 	rel, err := filepath.Rel(root, dir)
 	if err != nil || !filepath.IsLocal(rel) {
-		return fmt.Errorf("%s está fuera de %s", dir, root)
+		return fmt.Errorf(i18n.T("%s is outside %s", "%s está fuera de %s"), dir, root)
 	}
 	p := root
 	for _, part := range strings.Split(rel, string(filepath.Separator)) {
 		p = filepath.Join(p, part)
 		if err := platform.MkdirPrivate(p); err != nil && !errors.Is(err, fs.ErrExist) {
-			return fmt.Errorf("no se pudo crear %s: %w", p, err)
+			return fmt.Errorf(i18n.T("%s could not be created: %w", "no se pudo crear %s: %w"), p, err)
 		}
 	}
 	return nil
@@ -215,6 +218,16 @@ func ReadGit(ctx context.Context, root, start string) GitState {
 	}
 	g.Files = lines(git(ctx, root, "status", "--porcelain"))
 	return g
+}
+
+// Changes returns how many files are changed and not committed. A new folder
+// counts as one.
+func Changes(ctx context.Context, root string) (int, error) {
+	out, err := git(ctx, root, "status", "--porcelain")
+	if err != nil || out == "" {
+		return 0, err
+	}
+	return strings.Count(out, "\n") + 1, nil
 }
 
 func lines(out string, err error) []string {

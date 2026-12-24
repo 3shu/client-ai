@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"strconv"
 
+	"github.com/3shu/client-ai/internal/i18n"
 	"github.com/3shu/client-ai/internal/orchestrator"
 	"github.com/3shu/client-ai/internal/policy"
 )
@@ -44,6 +45,16 @@ func (s *Settings) limitSubagents(e *policy.Effective) {
 	s.Env["CLAUDE_CODE_MAX_SUBAGENT_SPAWN_DEPTH"] = strconv.Itoa(number(e, "policy.limits.max_delegation_depth"))
 }
 
+// LanguageRule tells Claude which language to use with the person and which one
+// in the repository. It is an instruction: nobody checks what is written.
+func LanguageRule(e *policy.Effective) string {
+	reply := "English"
+	if r, _ := e.Get("preferences.language"); r.Value == i18n.Spanish {
+		reply = "Spanish"
+	}
+	return "Language: Reply in " + reply + ". Write everything that goes in the repository in English: code, identifiers, comments, documentation, commit messages, branch names and task documents. If the person asks for something else in this session, that prevails."
+}
+
 // Agents returns the value of --agents, or "" when there are no subagents.
 func Agents(e *policy.Effective) string {
 	l := OrchestratorLimits(e)
@@ -56,9 +67,10 @@ func Agents(e *policy.Effective) string {
 		Tools       []string `json:"tools"`
 		Model       string   `json:"model"`
 	}
+	language := " " + LanguageRule(e)
 	agents := map[string]agent{}
 	for _, r := range orchestrator.Roles {
-		agents[r.AgentName()] = agent{r.Description, r.Prompt, r.Tools, l.Models[r.ID]}
+		agents[r.AgentName()] = agent{r.Description, r.Prompt + language, r.Tools, l.Models[r.ID]}
 	}
 	data, err := json.Marshal(agents)
 	if err != nil {

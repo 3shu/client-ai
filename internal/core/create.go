@@ -11,6 +11,7 @@ import (
 
 	"go.yaml.in/yaml/v3"
 
+	"github.com/3shu/client-ai/internal/i18n"
 	"github.com/3shu/client-ai/internal/platform"
 )
 
@@ -25,14 +26,15 @@ func (p Paths) CreateLayout() ([]string, error) {
 		case err == nil && info.IsDir():
 			continue
 		case err == nil:
-			return created, fmt.Errorf("%s existe pero no es una carpeta; muévelo o bórralo y vuelve a ejecutar client-ai init", dir)
+			return created, fmt.Errorf(i18n.T("%s exists but is not a folder; move it or delete it and run client-ai init again",
+				"%s existe pero no es una carpeta; muévelo o bórralo y vuelve a ejecutar client-ai init"), dir)
 		case !errors.Is(err, fs.ErrNotExist):
-			return created, fmt.Errorf("no se puede comprobar %s: %w", dir, err)
+			return created, fmt.Errorf(i18n.T("%s cannot be checked: %w", "no se puede comprobar %s: %w"), dir, err)
 		}
 		// Mkdir, not MkdirAll: Dirs lists parents first, and the parent of
 		// Root (the home directory) must already exist.
 		if err := platform.MkdirPrivate(dir); err != nil {
-			return created, fmt.Errorf("no se pudo crear %s: %w", dir, err)
+			return created, fmt.Errorf(i18n.T("%s could not be created: %w", "no se pudo crear %s: %w"), dir, err)
 		}
 		created = append(created, dir)
 	}
@@ -48,13 +50,13 @@ func CreateFile(path string, data []byte) (bool, error) {
 		return false, nil
 	}
 	if err != nil {
-		return false, fmt.Errorf("no se pudo crear %s: %w", path, err)
+		return false, fmt.Errorf(i18n.T("%s could not be created: %w", "no se pudo crear %s: %w"), path, err)
 	}
 	_, werr := f.Write(data)
 	cerr := f.Close()
 	if werr != nil || cerr != nil {
 		os.Remove(path)
-		return false, fmt.Errorf("no se pudo escribir %s: %w", path, errors.Join(werr, cerr))
+		return false, fmt.Errorf(i18n.T("%s could not be written: %w", "no se pudo escribir %s: %w"), path, errors.Join(werr, cerr))
 	}
 	return true, nil
 }
@@ -72,7 +74,7 @@ func ReplaceFile(path string, data []byte) error {
 	}
 	if err != nil {
 		os.Remove(f.Name())
-		return fmt.Errorf("no se pudo escribir %s: %w", path, err)
+		return fmt.Errorf(i18n.T("%s could not be written: %w", "no se pudo escribir %s: %w"), path, err)
 	}
 	return nil
 }
@@ -93,6 +95,7 @@ func EncodeYAML(v any) ([]byte, error) {
 
 // NewConfig is what `init` writes to config.yaml.
 type NewConfig struct {
+	Language  string            // "" leaves the default
 	Instances []ClaudeInstance  // written in this order
 	Scopes    map[string]string // scope -> instance name
 }
@@ -138,18 +141,43 @@ func RenderConfig(c NewConfig) ([]byte, error) {
 			str("retention_days"), {Kind: yaml.ScalarNode, Tag: "!!int", Value: fmt.Sprint(DefaultLogRetentionDays)},
 		}},
 	}}
+	if c.Language != "" {
+		doc.Content = append(doc.Content, str("language"), str(c.Language))
+	}
 	return EncodeYAML(doc)
 }
 
-// RenderProfile returns the text of a new, empty profile: the layer exists
-// but adds nothing until the user writes preferences or policy in it.
-func RenderProfile(scope string) []byte {
-	return []byte(fmt.Sprintf(`schema_version: %d
-# Perfil %s: preferencias y límites propios de este ámbito.
-# Ejemplo:
+// NewProfile is what the first questions decide for a profile.
+type NewProfile struct {
+	Execute string   // "" leaves the default
+	Dirs    []string // caches of the tools, open to the commands
+	Hosts   []string
+}
+
+// RenderProfile returns the text of a new profile. Without choices the layer
+// exists but adds nothing until the user writes preferences or policy in it.
+func RenderProfile(scope string, p NewProfile) ([]byte, error) {
+	text := []byte(fmt.Sprintf(`schema_version: %d
+# Profile %s: preferences and limits of this scope.
+# Example:
 # preferences:
-#   language: es
+#   language: es  # en by default
 `, SchemaVersion, scope))
+	policy := map[string]any{}
+	if p.Execute != "" {
+		policy["permissions"] = map[string]string{"execute": p.Execute}
+	}
+	if len(p.Dirs) > 0 {
+		policy["workspace"] = map[string][]string{"additional_directories": p.Dirs}
+	}
+	if len(p.Hosts) > 0 {
+		policy["network"] = map[string][]string{"allowed_hosts": p.Hosts}
+	}
+	if len(policy) == 0 {
+		return text, nil
+	}
+	block, err := EncodeYAML(map[string]any{"policy": policy})
+	return append(text, block...), err
 }
 
 func str(s string) *yaml.Node { return &yaml.Node{Kind: yaml.ScalarNode, Tag: "!!str", Value: s} }

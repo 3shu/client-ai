@@ -5,13 +5,23 @@ import (
 	"path/filepath"
 	"strings"
 	"unicode/utf8"
+
+	"github.com/3shu/client-ai/internal/i18n"
 )
 
 // Show renders a value for the user.
 func Show(v any) string {
+	if list, ok := v.([]string); ok && len(list) == 0 {
+		return i18n.T("none", "ninguno")
+	}
+	return Plain(v)
+}
+
+// Plain renders a value for Claude, always in English.
+func Plain(v any) string {
 	if list, ok := v.([]string); ok {
 		if len(list) == 0 {
-			return "ninguno"
+			return "none"
 		}
 		return strings.Join(list, ", ")
 	}
@@ -30,7 +40,7 @@ func (e *Effective) Source(v Value) string {
 
 func source(root string, v Value) string {
 	if v.Layer == LayerProduct {
-		return "valor inicial del producto"
+		return i18n.T("initial value of the product", "valor inicial del producto")
 	}
 	if rel, err := filepath.Rel(root, v.File); err == nil && filepath.IsLocal(rel) {
 		return filepath.ToSlash(rel)
@@ -46,11 +56,11 @@ type row struct {
 // Explain renders why a key has its value, as in docs/politicas.md,
 // "Explicación que ve el usuario".
 func (e *Effective) Explain(r Resolved) string {
-	name, origin := r.Key.full(), "Origen:"
+	name, origin := r.Key.full(), i18n.T("Origin:", "Origen:")
 	if r.Key.Block == BlockPreferences {
-		origin = "Pedido:"
+		origin = i18n.T("Requested:", "Pedido:")
 		if r.Key.Path == "model" {
-			name = "Modelo"
+			name = i18n.T("Model", "Modelo")
 		}
 	}
 	var b strings.Builder
@@ -61,15 +71,15 @@ func (e *Effective) Explain(r Resolved) string {
 		rows = append(rows, row{origin, v})
 	}
 	for _, v := range r.Discarded {
-		rows = append(rows, row{"Descartado:", v})
+		rows = append(rows, row{i18n.T("Discarded:", "Descartado:"), v})
 	}
 	for _, v := range r.Limits {
-		limits = append(limits, row{"Límite:", v})
+		limits = append(limits, row{i18n.T("Limit:", "Límite:"), v})
 	}
 	e.rows(&b, rows)
 	e.rows(&b, limits)
 	if r.Adjustment != "" {
-		fmt.Fprintf(&b, "  %-12s%s\n", "Ajuste:", r.Adjustment)
+		fmt.Fprintf(&b, "  %-12s%s\n", i18n.T("Adjustment:", "Ajuste:"), r.Adjustment)
 	}
 	return b.String()
 }

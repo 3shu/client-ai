@@ -29,7 +29,7 @@ func TestConfigValidateValid(t *testing.T) {
 		t.Fatal(res.err)
 	}
 	res := runCLI(t, Deps{}, "config", "validate")
-	if res.code != 0 || !strings.Contains(res.out, "La configuración es válida") {
+	if res.code != 0 || !strings.Contains(res.out, "The configuration is valid") {
 		t.Fatalf("exit %d\n%s%s", res.code, res.out, res.err)
 	}
 }
@@ -61,11 +61,11 @@ policy:
 	}
 	for _, want := range []string{
 		"CFG-002  ~/.client-ai/config.yaml", "logz",
-		"CFG-002  ~/.client-ai/profiles/personal.yaml", "¿Quisiste decir model?",
+		"CFG-002  ~/.client-ai/profiles/personal.yaml", "Did you mean model?",
 		"CFG-004  ~/.client-ai/organizations/acme/policy.yaml",
-		"CFG-002  ~/.client-ai/projects/my-app.yaml", "¿Quisiste decir max_parallel_agents?",
+		"CFG-002  ~/.client-ai/projects/my-app.yaml", "Did you mean max_parallel_agents?",
 		"CFG-001  ~/.client-ai/projects/broken.yaml",
-		"en 5 archivos",
+		"in 5 files",
 	} {
 		if !strings.Contains(res.out, filepath.FromSlash(want)) {
 			t.Errorf("output does not contain %q", want)
@@ -90,6 +90,7 @@ func doctorHome(t *testing.T) (string, core.Paths) {
 		t.Fatal(res.err)
 	}
 	paths, _ := core.NewPaths(filepath.Join(home, ".client-ai"))
+	appendFile(t, paths.ConfigFile(), "language: es\n")
 	return home, paths
 }
 
@@ -197,8 +198,9 @@ func TestDoctorFailures(t *testing.T) {
 
 func TestDoctorBeforeInit(t *testing.T) {
 	caseHome(t)
-	res := runCLI(t, Deps{}, "doctor")
-	if res.code == 0 || !strings.Contains(res.out, "client-ai init") || !strings.Contains(res.out, "OK     Sistema") {
+	// Without a sandbox its warning widens the column.
+	res := runCLI(t, Deps{Sandbox: func() platform.SandboxInfo { return platform.SandboxInfo{Available: true} }}, "doctor")
+	if res.code == 0 || !strings.Contains(res.out, "client-ai init") || !strings.Contains(res.out, "OK     System") {
 		t.Fatalf("exit %d\n%s", res.code, res.out)
 	}
 }

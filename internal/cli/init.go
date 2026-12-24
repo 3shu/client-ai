@@ -15,6 +15,7 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/3shu/client-ai/internal/core"
+	"github.com/3shu/client-ai/internal/i18n"
 	"github.com/3shu/client-ai/internal/organization"
 	"github.com/3shu/client-ai/internal/platform"
 	"github.com/3shu/client-ai/internal/storage"
@@ -32,18 +33,27 @@ type initOptions struct {
 	org         string
 	orgName     string
 	orgRemotes  []string
+
+	// Only from the questions of the shell.
+	language string
+	profile  core.NewProfile // of the personal scope
 }
 
 func newInitCmd(d Deps) *cobra.Command {
 	var o initOptions
 	cmd := &cobra.Command{
 		Use:   "init",
-		Short: "Crea ~/.client-ai y registra las instancias de Claude Code",
-		Long: `Crea ~/.client-ai con sus carpetas, config.yaml, el perfil personal y la base de datos.
+		Short: i18n.T("Create ~/.client-ai and register the Claude Code instances", "Crea ~/.client-ai y registra las instancias de Claude Code"),
+		Long: i18n.T(`Creates ~/.client-ai with its folders, config.yaml, the personal profile and the database.
+With --org it also registers an organization: its folder, its profile and the work instance.
+
+init never overwrites: what already exists is left as it is. Running it again changes nothing.
+It does not modify the Claude Code directories; it only checks that they exist.`,
+			`Crea ~/.client-ai con sus carpetas, config.yaml, el perfil personal y la base de datos.
 Con --org registra además una organización: su carpeta, su perfil y la instancia de trabajo.
 
 init nunca sobrescribe: lo que ya existe se deja como está. Ejecutarlo otra vez no cambia nada.
-No modifica los directorios de Claude Code; solo comprueba que existen.`,
+No modifica los directorios de Claude Code; solo comprueba que existen.`),
 		Example: `  client-ai init
   client-ai init --org acme --org-remote 'github.com/acme/*' --work-config-dir /Users/me/.claude-work`,
 		Args: cobra.NoArgs,
@@ -52,12 +62,16 @@ No modifica los directorios de Claude Code; solo comprueba que existen.`,
 		},
 	}
 	f := cmd.Flags()
-	f.StringVar(&o.claude, "claude", "", "ruta absoluta del ejecutable de Claude Code (por defecto, el claude del PATH)")
-	f.StringVar(&o.personalDir, "personal-config-dir", "", "directorio de configuración de la instancia personal (por defecto, ~/.claude)")
-	f.StringVar(&o.workDir, "work-config-dir", "", "directorio de configuración (CLAUDE_CONFIG_DIR) de la instancia de trabajo; requiere --org")
-	f.StringVar(&o.org, "org", "", "identificador de la organización que se registra, por ejemplo acme")
-	f.StringVar(&o.orgName, "org-name", "", "nombre de la organización; requiere --org")
-	f.StringArrayVar(&o.orgRemotes, "org-remote", nil, "patrón de remote de la organización, por ejemplo github.com/acme/*; se puede repetir")
+	f.StringVar(&o.claude, "claude", "", i18n.T("absolute path of the Claude Code executable (by default, the claude in the PATH)",
+		"ruta absoluta del ejecutable de Claude Code (por defecto, el claude del PATH)"))
+	f.StringVar(&o.personalDir, "personal-config-dir", "", i18n.T("configuration directory of the personal instance (by default, ~/.claude)",
+		"directorio de configuración de la instancia personal (por defecto, ~/.claude)"))
+	f.StringVar(&o.workDir, "work-config-dir", "", i18n.T("configuration directory (CLAUDE_CONFIG_DIR) of the work instance; requires --org",
+		"directorio de configuración (CLAUDE_CONFIG_DIR) de la instancia de trabajo; requiere --org"))
+	f.StringVar(&o.org, "org", "", i18n.T("identifier of the organization to register, for example acme", "identificador de la organización que se registra, por ejemplo acme"))
+	f.StringVar(&o.orgName, "org-name", "", i18n.T("name of the organization; requires --org", "nombre de la organización; requiere --org"))
+	f.StringArrayVar(&o.orgRemotes, "org-remote", nil, i18n.T("remote pattern of the organization, for example github.com/acme/*; can be repeated",
+		"patrón de remote de la organización, por ejemplo github.com/acme/*; se puede repetir"))
 	return cmd
 }
 
@@ -76,7 +90,8 @@ func runInit(ctx context.Context, d Deps, out io.Writer, o initOptions) error {
 
 	// Check every input before writing anything.
 	if o.org == "" && (o.workDir != "" || o.orgName != "" || len(o.orgRemotes) > 0) {
-		return errors.New("--work-config-dir, --org-name y --org-remote solo se usan con --org <id>")
+		return errors.New(i18n.T("--work-config-dir, --org-name and --org-remote are only used with --org <id>",
+			"--work-config-dir, --org-name y --org-remote solo se usan con --org <id>"))
 	}
 	var orgPolicy string
 	orgExists := false
@@ -85,7 +100,8 @@ func runInit(ctx context.Context, d Deps, out io.Writer, o initOptions) error {
 			return fmt.Errorf("--org: %w", err)
 		}
 		if o.org == core.PersonalScope {
-			return errors.New("--org: personal está reservado para el ámbito personal; usa el identificador de la empresa")
+			return errors.New(i18n.T("--org: personal is reserved for the personal scope; use the identifier of the company",
+				"--org: personal está reservado para el ámbito personal; usa el identificador de la empresa"))
 		}
 		if orgPolicy, err = organization.PolicyFile(paths, o.org); err != nil {
 			return err
@@ -93,7 +109,8 @@ func runInit(ctx context.Context, d Deps, out io.Writer, o initOptions) error {
 		orgExists = fileExists(orgPolicy)
 		if !orgExists {
 			if len(o.orgRemotes) == 0 {
-				return fmt.Errorf("falta --org-remote: indica al menos un patrón de los repositorios de %s, por ejemplo --org-remote 'github.com/%s/*'", o.org, o.org)
+				return fmt.Errorf(i18n.T("--org-remote is missing: give at least one pattern for the repositories of %s, for example --org-remote 'github.com/%s/*'",
+					"falta --org-remote: indica al menos un patrón de los repositorios de %s, por ejemplo --org-remote 'github.com/%s/*'"), o.org, o.org)
 			}
 			for _, r := range o.orgRemotes {
 				if perr := organization.ValidateRemotePattern(r); perr != nil {
@@ -111,7 +128,7 @@ func runInit(ctx context.Context, d Deps, out io.Writer, o initOptions) error {
 			return err
 		}
 		if cfg, err = core.RenderConfig(nc); err != nil {
-			return fmt.Errorf("no se pudo generar config.yaml: %w", err)
+			return fmt.Errorf(i18n.T("config.yaml could not be generated: %w", "no se pudo generar config.yaml: %w"), err)
 		}
 	}
 
@@ -132,19 +149,22 @@ func runInit(ctx context.Context, d Deps, out io.Writer, o initOptions) error {
 		}
 		r.file(orgPolicy, created)
 		if !created && (o.orgName != "" || len(o.orgRemotes) > 0) {
-			r.note("--org-name y --org-remote no se aplicaron porque " + r.display(orgPolicy) + " ya existe; edítalo a mano si hace falta.")
+			r.note(i18n.T("--org-name and --org-remote were not applied because "+r.display(orgPolicy)+" already exists; edit it by hand if needed.",
+				"--org-name y --org-remote no se aplicaron porque "+r.display(orgPolicy)+" ya existe; edítalo a mano si hace falta."))
 		}
 	}
 
 	if configExists {
 		r.file(paths.ConfigFile(), false)
 		if o.claude != "" || o.personalDir != "" || o.workDir != "" {
-			r.note("--claude, --personal-config-dir y --work-config-dir no se aplicaron porque config.yaml ya existe; edítalo a mano si hace falta.")
+			r.note(i18n.T("--claude, --personal-config-dir and --work-config-dir were not applied because config.yaml already exists; edit it by hand if needed.",
+				"--claude, --personal-config-dir y --work-config-dir no se aplicaron porque config.yaml ya existe; edítalo a mano si hace falta."))
 		}
 		if o.org != "" {
 			if c, _ := core.LoadConfig(paths.ConfigFile()); c != nil {
 				if _, ok := c.Scopes[o.org]; !ok {
-					r.note(fmt.Sprintf("config.yaml no asigna instancia a %s. Añade en claude.scopes la línea «%s: %s» y, si falta, la instancia %s en claude.instances.",
+					r.note(fmt.Sprintf(i18n.T("config.yaml assigns no instance to %s. Add the line \"%s: %s\" in claude.scopes and, if it is missing, the instance %s in claude.instances.",
+						"config.yaml no asigna instancia a %s. Añade en claude.scopes la línea «%s: %s» y, si falta, la instancia %s en claude.instances."),
 						o.org, o.org, workInstance, workInstance))
 				}
 			}
@@ -165,7 +185,15 @@ func runInit(ctx context.Context, d Deps, out io.Writer, o initOptions) error {
 		if err != nil {
 			return err
 		}
-		created, err := core.CreateFile(file, core.RenderProfile(scope))
+		var chosen core.NewProfile
+		if scope == core.PersonalScope {
+			chosen = o.profile
+		}
+		text, err := core.RenderProfile(scope, chosen)
+		if err != nil {
+			return err
+		}
+		created, err := core.CreateFile(file, text)
 		if err != nil {
 			return err
 		}
@@ -179,7 +207,8 @@ func runInit(ctx context.Context, d Deps, out io.Writer, o initOptions) error {
 	r.file(paths.Database(), dbCreated)
 
 	fmt.Fprintln(out)
-	fmt.Fprintln(out, "Siguiente paso: client-ai doctor para comprobar las instancias, y client-ai project add <ruta> para registrar un repositorio.")
+	fmt.Fprintln(out, i18n.T("Next step: client-ai doctor to check the instances, and client-ai project add <path> to register a repository.",
+		"Siguiente paso: client-ai doctor para comprobar las instancias, y client-ai project add <ruta> para registrar un repositorio."))
 	return nil
 }
 
@@ -198,6 +227,7 @@ func newConfig(d Deps, out io.Writer, home string, o initOptions) (core.NewConfi
 		return core.NewConfig{}, err
 	}
 	nc := core.NewConfig{
+		Language:  o.language,
 		Instances: []core.ClaudeInstance{{Name: personalInstance, Executable: exe, ConfigDir: filepath.Clean(personalDir)}},
 		Scopes:    map[string]string{core.PersonalScope: personalInstance},
 	}
@@ -208,23 +238,27 @@ func newConfig(d Deps, out io.Writer, home string, o initOptions) (core.NewConfi
 	workDir := o.workDir
 	if workDir == "" {
 		if !d.Interactive || d.In == nil {
-			return core.NewConfig{}, fmt.Errorf("falta --work-config-dir: indica el CLAUDE_CONFIG_DIR de la instancia de Claude Code que usas para %s (lo muestra «auth status» de esa instancia como configDirectory)", o.org)
+			return core.NewConfig{}, fmt.Errorf(i18n.T("--work-config-dir is missing: give the CLAUDE_CONFIG_DIR of the Claude Code instance you use for %s (the \"auth status\" of that instance shows it as configDirectory)",
+				"falta --work-config-dir: indica el CLAUDE_CONFIG_DIR de la instancia de Claude Code que usas para %s (lo muestra «auth status» de esa instancia como configDirectory)"), o.org)
 		}
-		fmt.Fprintf(out, "Directorio de configuración de la instancia de trabajo para %s (ruta absoluta; lo muestra «auth status» de esa instancia): ", o.org)
+		fmt.Fprintf(out, i18n.T("Configuration directory of the work instance for %s (absolute path; the \"auth status\" of that instance shows it): ",
+			"Directorio de configuración de la instancia de trabajo para %s (ruta absoluta; lo muestra «auth status» de esa instancia): "), o.org)
 		line, err := bufio.NewReader(d.In).ReadString('\n')
 		if err != nil && !errors.Is(err, io.EOF) {
-			return core.NewConfig{}, fmt.Errorf("no se pudo leer la respuesta: %w", err)
+			return core.NewConfig{}, fmt.Errorf(i18n.T("the answer could not be read: %w", "no se pudo leer la respuesta: %w"), err)
 		}
 		workDir = strings.TrimSpace(line)
 		if workDir == "" {
-			return core.NewConfig{}, errors.New("no se indicó el directorio de la instancia de trabajo; vuelve a ejecutar init con --work-config-dir")
+			return core.NewConfig{}, errors.New(i18n.T("the directory of the work instance was not given; run init again with --work-config-dir",
+				"no se indicó el directorio de la instancia de trabajo; vuelve a ejecutar init con --work-config-dir"))
 		}
 	}
 	if err := checkClaudeDir("--work-config-dir", workDir); err != nil {
 		return core.NewConfig{}, err
 	}
 	if platform.SamePath(workDir, personalDir) {
-		return core.NewConfig{}, fmt.Errorf("%s: la instancia de trabajo y la personal usan el mismo directorio, %s; cada ámbito necesita su propia instancia de Claude Code", core.CodeDuplicate, workDir)
+		return core.NewConfig{}, fmt.Errorf(i18n.T("%s: the work instance and the personal one use the same directory, %s; each scope needs its own Claude Code instance",
+			"%s: la instancia de trabajo y la personal usan el mismo directorio, %s; cada ámbito necesita su propia instancia de Claude Code"), core.CodeDuplicate, workDir)
 	}
 	nc.Instances = append(nc.Instances, core.ClaudeInstance{Name: workInstance, Executable: exe, ConfigDir: filepath.Clean(workDir)})
 	nc.Scopes[o.org] = workInstance
@@ -238,36 +272,39 @@ func claudeExecutable(flag string) (string, error) {
 	if p == "" {
 		found, err := exec.LookPath("claude")
 		if err != nil {
-			return "", errors.New("no se encontró claude en el PATH; indica su ruta con --claude (la muestra «type claude» o «which claude»)")
+			return "", errors.New(i18n.T("claude was not found in the PATH; give its path with --claude (\"type claude\" or \"which claude\" shows it)",
+				"no se encontró claude en el PATH; indica su ruta con --claude (la muestra «type claude» o «which claude»)"))
 		}
 		if p, err = filepath.Abs(found); err != nil {
-			return "", fmt.Errorf("no se pudo obtener la ruta absoluta de %s: %w", found, err)
+			return "", fmt.Errorf(i18n.T("the absolute path of %s could not be obtained: %w", "no se pudo obtener la ruta absoluta de %s: %w"), found, err)
 		}
 	} else if strings.HasPrefix(p, "~") || !filepath.IsAbs(p) {
-		return "", fmt.Errorf("--claude %q debe ser una ruta absoluta, sin ~", p)
+		return "", fmt.Errorf(i18n.T("--claude %q must be an absolute path, without ~", "--claude %q debe ser una ruta absoluta, sin ~"), p)
 	}
 	info, err := os.Stat(p)
 	if err != nil {
-		return "", fmt.Errorf("no se puede usar el ejecutable de Claude Code %s: %w", p, err)
+		return "", fmt.Errorf(i18n.T("the Claude Code executable %s cannot be used: %w", "no se puede usar el ejecutable de Claude Code %s: %w"), p, err)
 	}
 	if !platform.IsExecutable(p, info) {
-		return "", fmt.Errorf("%s no es un archivo ejecutable; indica el ejecutable de Claude Code con --claude", p)
+		return "", fmt.Errorf(i18n.T("%s is not an executable file; give the Claude Code executable with --claude",
+			"%s no es un archivo ejecutable; indica el ejecutable de Claude Code con --claude"), p)
 	}
 	return filepath.Clean(p), nil
 }
 
 func checkClaudeDir(flag, dir string) error {
 	if strings.HasPrefix(dir, "~") || !filepath.IsAbs(dir) {
-		return fmt.Errorf("%s %q debe ser una ruta absoluta, sin ~", flag, dir)
+		return fmt.Errorf(i18n.T("%s %q must be an absolute path, without ~", "%s %q debe ser una ruta absoluta, sin ~"), flag, dir)
 	}
 	info, err := os.Stat(dir)
 	switch {
 	case errors.Is(err, fs.ErrNotExist):
-		return fmt.Errorf("%s: el directorio %s no existe; abre esa instancia de Claude Code una vez para crearlo, o corrige la ruta", flag, dir)
+		return fmt.Errorf(i18n.T("%s: the directory %s does not exist; open that Claude Code instance once to create it, or correct the path",
+			"%s: el directorio %s no existe; abre esa instancia de Claude Code una vez para crearlo, o corrige la ruta"), flag, dir)
 	case err != nil:
-		return fmt.Errorf("%s: no se puede comprobar %s: %w", flag, dir, err)
+		return fmt.Errorf(i18n.T("%s: %s cannot be checked: %w", "%s: no se puede comprobar %s: %w"), flag, dir, err)
 	case !info.IsDir():
-		return fmt.Errorf("%s: %s no es un directorio", flag, dir)
+		return fmt.Errorf(i18n.T("%s: %s is not a directory", "%s: %s no es un directorio"), flag, dir)
 	}
 	return nil
 }
@@ -280,11 +317,11 @@ func writeConfig(file string, data []byte, home string) error {
 		return err
 	}
 	if !created {
-		return fmt.Errorf("%s apareció mientras se ejecutaba init; no se sobrescribe", file)
+		return fmt.Errorf(i18n.T("%s appeared while init was running; it is not overwritten", "%s apareció mientras se ejecutaba init; no se sobrescribe"), file)
 	}
 	if _, diags := core.LoadConfig(file); diags.HasErrors() {
 		os.Remove(file)
-		return fmt.Errorf("el config.yaml generado no es válido:\n%s", diags.Format(home))
+		return fmt.Errorf(i18n.T("the generated config.yaml is not valid:\n%s", "el config.yaml generado no es válido:\n%s"), diags.Format(home))
 	}
 	return nil
 }
@@ -332,14 +369,16 @@ func (r reporter) display(p string) string {
 	return core.Diagnostic{File: p}.Location(r.home)
 }
 
-func (r reporter) created(p string) { fmt.Fprintf(r.out, "Creado      %s\n", r.display(p)) }
+func (r reporter) created(p string) {
+	fmt.Fprintf(r.out, i18n.T("Created     %s\n", "Creado      %s\n"), r.display(p))
+}
 
 func (r reporter) file(p string, created bool) {
 	if created {
 		r.created(p)
 		return
 	}
-	fmt.Fprintf(r.out, "Sin cambios %s (ya existe)\n", r.display(p))
+	fmt.Fprintf(r.out, i18n.T("Unchanged   %s (already exists)\n", "Sin cambios %s (ya existe)\n"), r.display(p))
 }
 
-func (r reporter) note(msg string) { fmt.Fprintf(r.out, "Aviso: %s\n", msg) }
+func (r reporter) note(msg string) { fmt.Fprintf(r.out, i18n.T("Warning: %s\n", "Aviso: %s\n"), msg) }

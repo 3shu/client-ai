@@ -8,7 +8,7 @@ import (
 func TestDecide(t *testing.T) {
 	limits := Limits{MaxEscalations: 2, Models: map[string]string{
 		"explorer": "haiku", "implementer": "sonnet", "reviewer": "sonnet", "architect": "opus", "security_reviewer": "opus"}}
-	const reason = "Haz esto.\nMotivo de escalamiento: el fallo cruza tres módulos\n"
+	const reason = "Haz esto.\nReason for escalation: el fallo cruza tres módulos\n"
 	launch := func(agent, model, prompt string) Launch { return Launch{Agent: agent, Model: model, Prompt: prompt} }
 	explorers := func(n int) []Run {
 		var out []Run
@@ -26,29 +26,30 @@ func TestDecide(t *testing.T) {
 	}{
 		{"first", launch("client-ai-explorer", "", "x"), Counts{Profile: Medium}, "", false},
 		{"last of the budget", launch("client-ai-explorer", "", "x"), Counts{Profile: Medium, Runs: explorers(1)}, "", false},
-		{"over the budget", launch("client-ai-explorer", "", "x"), Counts{Profile: Medium, Runs: explorers(2)}, "2 subagentes", false},
+		{"over the budget", launch("client-ai-explorer", "", "x"), Counts{Profile: Medium, Runs: explorers(2)}, "2 subagents", false},
 		{"high has more", launch("client-ai-explorer", "", "x"), Counts{Profile: High, Runs: explorers(3)}, "", false},
-		{"low has none", launch("client-ai-explorer", "", "x"), Counts{Profile: Low}, "perfil bajo", false},
-		{"unknown profile is medium", launch("client-ai-explorer", "", "x"), Counts{Runs: explorers(2)}, "2 subagentes", false},
+		{"low has none", launch("client-ai-explorer", "", "x"), Counts{Profile: Low}, "low profile", false},
+		{"unknown profile is medium", launch("client-ai-explorer", "", "x"), Counts{Runs: explorers(2)}, "2 subagents", false},
 
 		{"a reviewer is free", launch("client-ai-reviewer", "", "x"), Counts{Profile: Medium, Runs: explorers(2)}, "", false},
 		{"also in low", launch("client-ai-security-reviewer", "", "x"), Counts{Profile: Low}, "", false},
 		{"both are free", launch("client-ai-security-reviewer", "", "x"), Counts{Profile: Low, Runs: []Run{{Agent: "client-ai-reviewer"}}}, "", false},
-		{"the second reviewer counts", launch("client-ai-reviewer", "", "x"), Counts{Profile: Low, Runs: []Run{{Agent: "client-ai-reviewer"}}}, "perfil bajo", false},
+		{"the second reviewer counts", launch("client-ai-reviewer", "", "x"), Counts{Profile: Low, Runs: []Run{{Agent: "client-ai-reviewer"}}}, "low profile", false},
 		{"free reviewers leave the budget", launch("client-ai-explorer", "", "x"),
 			Counts{Profile: Medium, Runs: append(explorers(1), Run{Agent: "client-ai-reviewer"}, Run{Agent: "client-ai-security-reviewer"})}, "", false},
 
 		{"same model", launch("client-ai-explorer", "haiku", "x"), Counts{Profile: Medium}, "", false},
 		{"lower model", launch("client-ai-architect", "sonnet", "x"), Counts{Profile: Medium}, "", false},
-		{"higher without a reason", launch("client-ai-explorer", "opus", "x"), Counts{Profile: Medium}, "Motivo de escalamiento", false},
-		{"empty reason", launch("client-ai-explorer", "opus", "Motivo de escalamiento:   \nsigue"), Counts{Profile: Medium}, "Motivo de escalamiento", false},
+		{"higher without a reason", launch("client-ai-explorer", "opus", "x"), Counts{Profile: Medium}, "Reason for escalation", false},
+		{"empty reason", launch("client-ai-explorer", "opus", "Reason for escalation:   \nsigue"), Counts{Profile: Medium}, "Reason for escalation", false},
 		{"higher with a reason", launch("client-ai-explorer", "sonnet", reason), Counts{Profile: Medium}, "", true},
+		{"reason in Spanish", launch("client-ai-explorer", "sonnet", "Motivo de escalamiento: cruza tres módulos"), Counts{Profile: Medium}, "", true},
 		{"full id", launch("client-ai-explorer", "claude-opus-5-6", reason), Counts{Profile: Medium}, "", true},
 		{"at the limit", launch("client-ai-explorer", "opus", reason), Counts{Profile: High, Runs: []Run{{Escalated: true}}}, "", true},
-		{"over the limit", launch("client-ai-explorer", "opus", reason), Counts{Profile: High, Runs: []Run{{Escalated: true}, {Escalated: true}}}, "2 escalamientos", true},
-		{"inherit hides the model", launch("client-ai-explorer", "inherit", reason), Counts{Profile: Medium}, "modelo", false},
+		{"over the limit", launch("client-ai-explorer", "opus", reason), Counts{Profile: High, Runs: []Run{{Escalated: true}, {Escalated: true}}}, "2 escalations", true},
+		{"inherit hides the model", launch("client-ai-explorer", "inherit", reason), Counts{Profile: Medium}, "model", false},
 		{"other agents do not escalate", launch("general-purpose", "opus", "x"), Counts{Profile: Medium}, "", false},
-		{"but they count", launch("general-purpose", "", "x"), Counts{Profile: Medium, Runs: explorers(2)}, "2 subagentes", false},
+		{"but they count", launch("general-purpose", "", "x"), Counts{Profile: Medium, Runs: explorers(2)}, "2 subagents", false},
 
 		{"second implementer", launch("client-ai-implementer", "", "x"), Counts{Profile: High, Implementing: true}, "Implementer", false},
 		{"explorer next to an implementer", launch("client-ai-explorer", "", "x"), Counts{Profile: High, Implementing: true}, "", false},

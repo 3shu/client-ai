@@ -10,6 +10,8 @@ import (
 	"unsafe"
 
 	"golang.org/x/sys/windows"
+
+	"github.com/3shu/client-ai/internal/i18n"
 )
 
 // processSys holds a job object that contains the child and everything it
@@ -34,24 +36,24 @@ func prepare(cmd *exec.Cmd) {
 func (s *processSys) attach(cmd *exec.Cmd) error {
 	job, err := windows.CreateJobObject(nil, nil)
 	if err != nil {
-		return fmt.Errorf("create job object: %w", err)
+		return fmt.Errorf(i18n.T("create job object: %w", "no se pudo crear el grupo de procesos (job object): %w"), err)
 	}
 	var info windows.JOBOBJECT_EXTENDED_LIMIT_INFORMATION
 	info.BasicLimitInformation.LimitFlags = windows.JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE
 	if _, err := windows.SetInformationJobObject(job, windows.JobObjectExtendedLimitInformation,
 		uintptr(unsafe.Pointer(&info)), uint32(unsafe.Sizeof(info))); err != nil {
 		windows.CloseHandle(job)
-		return fmt.Errorf("configure job object: %w", err)
+		return fmt.Errorf(i18n.T("configure job object: %w", "no se pudo configurar el grupo de procesos (job object): %w"), err)
 	}
 	h, err := windows.OpenProcess(windows.PROCESS_SET_QUOTA|windows.PROCESS_TERMINATE, false, uint32(cmd.Process.Pid))
 	if err != nil {
 		windows.CloseHandle(job)
-		return fmt.Errorf("open process %d: %w", cmd.Process.Pid, err)
+		return fmt.Errorf(i18n.T("open process %d: %w", "no se pudo abrir el proceso %d: %w"), cmd.Process.Pid, err)
 	}
 	defer windows.CloseHandle(h)
 	if err := windows.AssignProcessToJobObject(job, h); err != nil {
 		windows.CloseHandle(job)
-		return fmt.Errorf("assign process %d to job object: %w", cmd.Process.Pid, err)
+		return fmt.Errorf(i18n.T("assign process %d to job object: %w", "no se pudo añadir el proceso %d al grupo de procesos (job object): %w"), cmd.Process.Pid, err)
 	}
 	s.mu.Lock()
 	s.job = job

@@ -14,6 +14,7 @@ import (
 	"strings"
 
 	"github.com/3shu/client-ai/internal/core"
+	"github.com/3shu/client-ai/internal/i18n"
 	"github.com/3shu/client-ai/internal/policy"
 )
 
@@ -73,13 +74,15 @@ func ReadRepo(roots []string, e *policy.Effective) (RepoSettings, core.Diagnosti
 			}
 			if err != nil {
 				diags = append(diags, core.Diagnostic{Code: core.CodeUnreadable, File: file,
-					Msg:  "No se puede leer la configuración de Claude Code del repositorio: " + err.Error(),
-					Hint: "Corrige el JSON; sin leerlo no se sabe qué permite."})
+					Msg: i18n.T("The Claude Code configuration of the repository cannot be read: ",
+						"No se puede leer la configuración de Claude Code del repositorio: ") + err.Error(),
+					Hint: i18n.T("Fix the JSON; without reading it there is no way to know what it allows.",
+						"Corrige el JSON; sin leerlo no se sabe qué permite.")})
 				continue
 			}
 			if wider := out.compare(f, keys, e); len(wider) > 0 {
 				diags = append(diags, core.Diagnostic{Code: core.CodeRepoSettingsWider, Severity: core.SeverityWarning, File: file,
-					Msg:  "Es más amplia que la política: " + strings.Join(wider, "; ") + ".",
+					Msg:  i18n.T("It is wider than the policy: ", "Es más amplia que la política: ") + strings.Join(wider, "; ") + ".",
 					Hint: hint(f)})
 			}
 		}
@@ -92,22 +95,23 @@ func ReadRepo(roots []string, e *policy.Effective) (RepoSettings, core.Diagnosti
 
 func hint(f repoFile) string {
 	if len(f.Hooks) > 0 || len(f.EnabledPlugins) > 0 {
-		return "Prevalece la política, pero los hooks y plugins del repositorio se ejecutan con tus permisos, fuera del sandbox, y pueden aprobar acciones por ti. Revísalos."
+		return i18n.T("The policy prevails, but the hooks and plugins of the repository run with your permissions, outside the sandbox, and can approve actions for you. Review them.",
+			"Prevalece la política, pero los hooks y plugins del repositorio se ejecutan con tus permisos, fuera del sandbox, y pueden aprobar acciones por ti. Revísalos.")
 	}
-	return "Prevalece la política."
+	return i18n.T("The policy prevails.", "Prevalece la política.")
 }
 
 // decodeOne accepts exactly one JSON object.
 func decodeOne(data []byte, v any) error {
 	if t := bytes.TrimSpace(data); len(t) == 0 || t[0] != '{' {
-		return errors.New("se esperaba un objeto JSON")
+		return errors.New(i18n.T("a JSON object was expected", "se esperaba un objeto JSON"))
 	}
 	dec := json.NewDecoder(bytes.NewReader(data))
 	if err := dec.Decode(v); err != nil {
 		return err
 	}
 	if _, err := dec.Token(); err != io.EOF {
-		return errors.New("hay contenido después del objeto JSON")
+		return errors.New(i18n.T("there is content after the JSON object", "hay contenido después del objeto JSON"))
 	}
 	return nil
 }

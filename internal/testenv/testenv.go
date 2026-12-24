@@ -7,7 +7,7 @@
 //
 // Main points HOME, USERPROFILE and XDG_CONFIG_HOME at a temporary
 // directory, removes CLAUDE_CONFIG_DIR, and leaves on PATH only a fake
-// Claude executable and the directory of git. The real claude is never
+// Claude executable and the directories of go and git. The real claude is never
 // reachable by name, and ~/.claude, the claude-sdc directory and
 // ~/.client-ai are never read or written.
 package testenv
@@ -22,6 +22,8 @@ import (
 	"runtime"
 	"strings"
 	"testing"
+
+	"github.com/3shu/client-ai/internal/i18n"
 )
 
 const fakeClaudePkg = "github.com/3shu/client-ai/internal/testenv/fakeclaude"
@@ -48,12 +50,14 @@ var state struct {
 	logFile    string
 }
 
-// Main isolates the process environment, runs the tests and exits.
+// Main isolates the process environment, runs the tests and exits. They expect
+// the texts in Spanish; a command chooses its own language, English by default.
 func Main(m *testing.M) {
 	if err := setup(); err != nil {
 		fmt.Fprintf(os.Stderr, "testenv: %v\n", err)
 		os.Exit(2)
 	}
+	i18n.Set(i18n.Spanish)
 	code := m.Run()
 	if err := os.RemoveAll(state.root); err != nil {
 		fmt.Fprintf(os.Stderr, "testenv: remove %s: %v\n", state.root, err)
@@ -114,7 +118,7 @@ func setup() error {
 	}
 
 	logFile := filepath.Join(root, "fakeclaude.log")
-	path := binDir
+	path := binDir + string(os.PathListSeparator) + filepath.Dir(goBin)
 	if gitDir != "" {
 		path += string(os.PathListSeparator) + gitDir
 	}
@@ -165,7 +169,7 @@ func mustReady() {
 // Home is the temporary home directory.
 func Home() string { mustReady(); return state.home }
 
-// BinDir is the only directory on PATH besides git's.
+// BinDir is the only directory on PATH besides those of go and git.
 func BinDir() string { mustReady(); return state.binDir }
 
 // FakeClaude is the absolute path of the fake Claude executable.

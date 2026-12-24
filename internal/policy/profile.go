@@ -9,6 +9,7 @@ import (
 	"strings"
 
 	"github.com/3shu/client-ai/internal/core"
+	"github.com/3shu/client-ai/internal/i18n"
 )
 
 var profileTopKeys = []string{"schema_version", BlockPreferences, BlockPolicy, BlockConventions}
@@ -33,12 +34,12 @@ func LoadProfile(file string) (*Values, core.Diagnostics) {
 		case IsBlock(k.Value):
 			diags = append(diags, ValidateBlock(file, scope, k, v)...)
 		default:
-			hint := "Claves válidas: " + strings.Join(profileTopKeys, ", ") + "."
+			hint := i18n.T("Valid keys: ", "Claves válidas: ") + strings.Join(profileTopKeys, ", ") + "."
 			if s := core.Suggest(k.Value, profileTopKeys); s != "" {
-				hint = fmt.Sprintf("¿Quisiste decir %s?", s)
+				hint = fmt.Sprintf(i18n.T("Did you mean %s?", "¿Quisiste decir %s?"), s)
 			}
 			diags = append(diags, core.Diagnostic{Code: core.CodeUnknownKey, File: file, Line: k.Line, Col: k.Column,
-				Msg: "Clave desconocida: " + k.Value, Hint: hint})
+				Msg: i18n.T("Unknown key: ", "Clave desconocida: ") + k.Value, Hint: hint})
 		}
 	}
 	if !diags.HasErrors() {
@@ -57,7 +58,7 @@ func ValidateProfiles(paths core.Paths) core.Diagnostics {
 	}
 	if err != nil {
 		return core.Diagnostics{{Code: core.CodeUnreadable, File: dir,
-			Msg: "No se puede leer la carpeta de perfiles: " + err.Error(), Hint: "Comprueba sus permisos."}}
+			Msg: i18n.T("The profiles folder cannot be read: ", "No se puede leer la carpeta de perfiles: ") + err.Error(), Hint: i18n.T("Check its permissions.", "Comprueba sus permisos.")}}
 	}
 	var diags core.Diagnostics
 	for _, e := range entries {
@@ -69,8 +70,9 @@ func ValidateProfiles(paths core.Paths) core.Diagnostics {
 		id, isYAML := strings.CutSuffix(name, ".yaml")
 		if e.IsDir() || !isYAML || core.ValidateID(id) != nil {
 			diags = append(diags, core.Diagnostic{Code: core.CodeWrongPlace, File: file,
-				Msg:  "Archivo no esperado en profiles/: " + name,
-				Hint: "Cada perfil es profiles/<ámbito>.yaml: personal.yaml o <organización>.yaml."})
+				Msg: i18n.T("Unexpected file in profiles/: ", "Archivo no esperado en profiles/: ") + name,
+				Hint: i18n.T("Each profile is profiles/<scope>.yaml: personal.yaml or <organization>.yaml.",
+					"Cada perfil es profiles/<ámbito>.yaml: personal.yaml o <organización>.yaml.")})
 			continue
 		}
 		_, d := LoadProfile(file)

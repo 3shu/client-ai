@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"github.com/3shu/client-ai/internal/core"
+	"github.com/3shu/client-ai/internal/i18n"
 	"github.com/3shu/client-ai/internal/platform"
 )
 
@@ -29,16 +30,17 @@ func (r *Registry) Identify(ctx context.Context, git Git, patterns map[string][]
 			if own := r.errorsIn(file); len(own) > 0 {
 				return Project{}, own, nil
 			}
-			return fail(core.CodeNotRegistered, file, "El proyecto "+id+" no está registrado.",
-				"Consulta los registrados con client-ai project list.")
+			return fail(core.CodeNotRegistered, file, i18n.T("Project "+id+" is not registered.", "El proyecto "+id+" no está registrado."),
+				i18n.T("See the registered ones with client-ai project list.", "Consulta los registrados con client-ai project list."))
 		}
 		dir = p.Path
 	}
 
 	top, err := git.TopLevel(ctx, dir)
 	if errors.Is(err, ErrNotRepository) {
-		return fail(core.CodeNotRegistered, dir, "La carpeta no está dentro de un repositorio Git.",
-			"Ejecuta el comando dentro de un repositorio registrado, o indica el proyecto por su id.")
+		return fail(core.CodeNotRegistered, dir, i18n.T("The folder is not inside a Git repository.", "La carpeta no está dentro de un repositorio Git."),
+			i18n.T("Run the command inside a registered repository, or give the project by its id.",
+				"Ejecuta el comando dentro de un repositorio registrado, o indica el proyecto por su id."))
 	}
 	if err != nil {
 		return Project{}, nil, err
@@ -54,14 +56,18 @@ func (r *Registry) Identify(ctx context.Context, git Git, patterns map[string][]
 	}
 	switch {
 	case !ok && r.broken():
-		return fail(core.CodeNotRegistered, top, "El repositorio no aparece en el registro, y hay archivos de proyecto con errores.",
-			"Revísalos con client-ai config validate; si ninguno es el suyo, regístralo con client-ai project add.")
+		return fail(core.CodeNotRegistered, top, i18n.T("The repository is not in the registry, and there are project files with errors.",
+			"El repositorio no aparece en el registro, y hay archivos de proyecto con errores."),
+			i18n.T("Check them with client-ai config validate; if none is yours, register it with client-ai project add.",
+				"Revísalos con client-ai config validate; si ninguno es el suyo, regístralo con client-ai project add."))
 	case !ok:
-		return fail(core.CodeNotRegistered, top, "El repositorio no está registrado.",
-			"Regístralo con client-ai project add <ruta> --org <id> | --personal.")
+		return fail(core.CodeNotRegistered, top, i18n.T("The repository is not registered.", "El repositorio no está registrado."),
+			i18n.T("Register it with client-ai project add <path> --org <id> | --personal.",
+				"Regístralo con client-ai project add <ruta> --org <id> | --personal."))
 	case id != "" && p.ID != id:
-		return fail(core.CodeNotRegistered, dir, "project.path de "+id+" no es la raíz de un repositorio: pertenece a "+p.ID+".",
-			"Corrige project.path; cada proyecto es un repositorio completo.")
+		return fail(core.CodeNotRegistered, dir, i18n.T("project.path of "+id+" is not the root of a repository: it belongs to "+p.ID+".",
+			"project.path de "+id+" no es la raíz de un repositorio: pertenece a "+p.ID+"."),
+			i18n.T("Correct project.path; each project is a whole repository.", "Corrige project.path; cada proyecto es un repositorio completo."))
 	}
 	if d, dup := r.duplicates[platform.PathKey(p.Path)]; dup {
 		return Project{}, core.Diagnostics{d}, nil
@@ -86,14 +92,18 @@ func (r *Registry) Identify(ctx context.Context, git Git, patterns map[string][]
 		owners := OrganizationsFor(remote, patterns)
 		if len(owners) > 0 && !contains(owners, p.Organization) {
 			return fail(core.CodePersonalOrgRepo, p.File,
-				fmt.Sprintf("%s está registrado en el ámbito %s, pero el remote %s pertenece a la organización %s.", p.ID, p.Scope(), remote, strings.Join(owners, ", ")),
-				"Corrige project.organization o el remote; un repositorio de una organización solo se usa en su ámbito.")
+				fmt.Sprintf(i18n.T("%s is registered in scope %s, but the remote %s belongs to organization %s.",
+					"%s está registrado en el ámbito %s, pero el remote %s pertenece a la organización %s."), p.ID, p.Scope(), remote, strings.Join(owners, ", ")),
+				i18n.T("Correct project.organization or the remote; a repository of an organization is only used in its scope.",
+					"Corrige project.organization o el remote; un repositorio de una organización solo se usa en su ámbito."))
 		}
 	}
 	if actual != p.Remote {
 		_, diags, _ := fail(core.CodeRemoteMismatch, p.File,
-			fmt.Sprintf("El remote de %s no coincide con el registro. Registrado: %s. Actual: %s.", p.ID, orNone(p.Remote), orNone(actual)),
-			"Si el cambio es correcto, actualiza project.repository_url en su archivo.")
+			fmt.Sprintf(i18n.T("The remote of %s does not match the registry. Registered: %s. Current: %s.",
+				"El remote de %s no coincide con el registro. Registrado: %s. Actual: %s."), p.ID, orNone(p.Remote), orNone(actual)),
+			i18n.T("If the change is right, update project.repository_url in its file.",
+				"Si el cambio es correcto, actualiza project.repository_url en su archivo."))
 		return p, diags, nil
 	}
 	return p, nil, nil
@@ -101,7 +111,7 @@ func (r *Registry) Identify(ctx context.Context, git Git, patterns map[string][]
 
 func orNone(s string) string {
 	if s == "" {
-		return "ninguno"
+		return i18n.T("none", "ninguno")
 	}
 	return s
 }

@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"time"
 
+	"github.com/3shu/client-ai/internal/i18n"
 	"github.com/3shu/client-ai/internal/memory"
 )
 
@@ -19,7 +20,7 @@ const ofProject = `scope = ? AND project_id = ?`
 // text that is already a candidate, confirmed or rejected is ignored, and so
 // is the number of a memory that cannot be replaced.
 func (s *Store) ProposeMemories(ctx context.Context, session string, at time.Time, ps []memory.Proposal) error {
-	return s.inTx(ctx, "guardar las memorias propuestas", func(tx *sql.Tx) error {
+	return s.inTx(ctx, i18n.T("save the proposed memories", "guardar las memorias propuestas"), func(tx *sql.Tx) error {
 		for _, p := range ps {
 			if _, err := tx.ExecContext(ctx, `INSERT INTO memory_entries (scope, project_id, session_id, kind, text, key, state, origin, replaces, created_at)
 				SELECT s.scope, s.project_id, s.id, ?, ?, ?, 'candidate', 'claude',
@@ -41,7 +42,7 @@ func (s *Store) ProposeMemories(ctx context.Context, session string, at time.Tim
 // AddMemory stores a memory a person wrote, already confirmed. If its text
 // was a candidate or had been rejected, that one becomes confirmed.
 func (s *Store) AddMemory(ctx context.Context, scope, project string, at time.Time, p memory.Proposal) (id int64, err error) {
-	err = s.inTx(ctx, "guardar la memoria", func(tx *sql.Tx) error {
+	err = s.inTx(ctx, i18n.T("save the memory", "guardar la memoria"), func(tx *sql.Tx) error {
 		if p.Replaces != 0 {
 			if err := replace(ctx, tx, scope, project, p.Replaces); err != nil {
 				return err
@@ -58,7 +59,7 @@ func (s *Store) AddMemory(ctx context.Context, scope, project string, at time.Ti
 				WHERE state <> 'confirmed'
 			RETURNING id`, scope, project, string(p.Kind), p.Text, memory.Key(p.Text), replaces, stamp(at)).Scan(&id)
 		if errors.Is(err, sql.ErrNoRows) {
-			return errors.New("ya hay una memoria confirmada con ese texto")
+			return errors.New(i18n.T("there is already a confirmed memory with that text", "ya hay una memoria confirmada con ese texto"))
 		}
 		return err
 	})
@@ -66,7 +67,7 @@ func (s *Store) AddMemory(ctx context.Context, scope, project string, at time.Ti
 }
 
 func replace(ctx context.Context, tx *sql.Tx, scope, project string, id int64) error {
-	return found(id, "confirmada")(tx.ExecContext(ctx, `UPDATE memory_entries SET state = 'replaced' WHERE id = ? AND `+ofProject+` AND state = 'confirmed'`, id, scope, project))
+	return found(id, i18n.T("confirmed", "confirmada"))(tx.ExecContext(ctx, `UPDATE memory_entries SET state = 'replaced' WHERE id = ? AND `+ofProject+` AND state = 'confirmed'`, id, scope, project))
 }
 
 func found(id int64, state string) func(sql.Result, error) error {
@@ -75,7 +76,7 @@ func found(id int64, state string) func(sql.Result, error) error {
 			return err
 		}
 		if n, err := res.RowsAffected(); err != nil || n != 1 {
-			return errors.Join(fmt.Errorf("este proyecto no tiene una memoria #%d %s", id, state), err)
+			return errors.Join(fmt.Errorf(i18n.T("this project has no %[2]s memory #%[1]d", "este proyecto no tiene una memoria #%d %s"), id, state), err)
 		}
 		return nil
 	}
@@ -85,7 +86,7 @@ func found(id int64, state string) func(sql.Result, error) error {
 // another changes both. If the other is no longer confirmed, there is nothing
 // left to replace.
 func (s *Store) DecideMemory(ctx context.Context, scope, project string, id int64, at time.Time, approve bool) error {
-	return s.inTx(ctx, "guardar la decisión", func(tx *sql.Tx) error {
+	return s.inTx(ctx, i18n.T("save the decision", "guardar la decisión"), func(tx *sql.Tx) error {
 		state := memory.Rejected
 		if approve {
 			state = memory.Confirmed
@@ -94,14 +95,14 @@ func (s *Store) DecideMemory(ctx context.Context, scope, project string, id int6
 				return err
 			}
 		}
-		return found(id, "por aprobar")(tx.ExecContext(ctx, `UPDATE memory_entries SET state = ?, decided_at = ? WHERE id = ? AND `+ofProject+` AND state = 'candidate'`,
+		return found(id, i18n.T("pending", "por aprobar"))(tx.ExecContext(ctx, `UPDATE memory_entries SET state = ?, decided_at = ? WHERE id = ? AND `+ofProject+` AND state = 'candidate'`,
 			string(state), stamp(at), id, scope, project))
 	})
 }
 
 // RemoveMemory deletes a memory in any state.
 func (s *Store) RemoveMemory(ctx context.Context, scope, project string, id int64) error {
-	return s.inTx(ctx, "borrar la memoria", func(tx *sql.Tx) error {
+	return s.inTx(ctx, i18n.T("delete the memory", "borrar la memoria"), func(tx *sql.Tx) error {
 		return found(id, "")(tx.ExecContext(ctx, `DELETE FROM memory_entries WHERE id = ? AND `+ofProject, id, scope, project))
 	})
 }
@@ -130,7 +131,7 @@ func (s *Store) SearchMemories(ctx context.Context, scope, project string, state
 func (s *Store) memories(ctx context.Context, query string, args ...any) (out []memory.Entry, err error) {
 	defer func() {
 		if err != nil {
-			err = fmt.Errorf("no se pudo leer la memoria en %s: %w", s.path, err)
+			err = fmt.Errorf(i18n.T("the memory in %s could not be read: %w", "no se pudo leer la memoria en %s: %w"), s.path, err)
 		}
 	}()
 	rows, err := s.db.QueryContext(ctx, query, args...)
@@ -158,7 +159,7 @@ func (s *Store) CountMemories(ctx context.Context, scope, project string) (confi
 	err = s.db.QueryRowContext(ctx, `SELECT count(*) FILTER (WHERE state = 'confirmed'), count(*) FILTER (WHERE state = 'candidate')
 		FROM memory_entries WHERE `+ofProject, scope, project).Scan(&confirmed, &candidates)
 	if err != nil {
-		err = fmt.Errorf("no se pudo leer la memoria en %s: %w", s.path, err)
+		err = fmt.Errorf(i18n.T("the memory in %s could not be read: %w", "no se pudo leer la memoria en %s: %w"), s.path, err)
 	}
 	return confirmed, candidates, err
 }

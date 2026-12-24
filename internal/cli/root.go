@@ -14,6 +14,7 @@ import (
 
 	"github.com/3shu/client-ai/internal/claude"
 	"github.com/3shu/client-ai/internal/core"
+	"github.com/3shu/client-ai/internal/i18n"
 	"github.com/3shu/client-ai/internal/platform"
 	"github.com/3shu/client-ai/internal/project"
 )
@@ -40,6 +41,8 @@ type Deps struct {
 	// In is read only when Interactive is true, to ask for missing values.
 	In          io.Reader
 	Interactive bool
+	// Screen is true when Out is a terminal, where the shell can be drawn.
+	Screen bool
 	// Paths returns the layout of ~/.client-ai; nil means core.DefaultPaths.
 	Paths func() (core.Paths, error)
 	// Git answers questions about repositories; nil means project.ExecGit.
@@ -80,29 +83,46 @@ func (d Deps) paths() (core.Paths, error) {
 	return core.DefaultPaths()
 }
 
+// speak uses the language of config.yaml, until a command knows its scope.
+func (d Deps) speak() {
+	lang := i18n.English
+	if paths, err := d.paths(); err == nil {
+		if cfg, _ := core.LoadConfig(paths.ConfigFile()); cfg != nil {
+			lang = cfg.Language
+		}
+	}
+	i18n.Set(lang)
+}
+
 // NewRootCmd builds the command tree.
 func NewRootCmd(d Deps) *cobra.Command {
+	d.speak() // before the texts of the commands are chosen
 	root := &cobra.Command{
-		Use:           "client-ai",
-		Short:         "Prepara, limita y registra sesiones de Claude Code",
-		Long:          "client-ai prepara, limita y registra sesiones de Claude Code sobre varios repositorios.",
+		Use:   "client-ai",
+		Short: i18n.T("Prepare, limit and record Claude Code sessions", "Prepara, limita y registra sesiones de Claude Code"),
+		Long: i18n.T("client-ai prepares, limits and records Claude Code sessions over several repositories.\n\n",
+			"client-ai prepara, limita y registra sesiones de Claude Code sobre varios repositorios.\n\n") +
+			i18n.T("Without arguments, in a terminal, it opens the shell.", "Sin argumentos, en una terminal, abre el shell."),
 		Version:       Version(),
 		SilenceUsage:  true,
 		SilenceErrors: true,
 		Args:          cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
+			if d.Interactive && d.Screen {
+				return runShell(cmd.Context(), d, cmd.OutOrStdout(), cmd.ErrOrStderr())
+			}
 			return cmd.Help()
 		},
 	}
 	root.SetOut(d.Out)
 	root.SetErr(d.Err)
-	root.AddCommand(newInitCmd(d), newProjectCmd(d), newConfigCmd(d), newDoctorCmd(d), newStartCmd(d), newMemoryCmd(d), newWorkflowCmd(d), newHookCmd(d))
+	root.AddCommand(newInitCmd(d), newProjectCmd(d), newRmpCmd(d), newConfigCmd(d), newDoctorCmd(d), newStartCmd(d), newMemoryCmd(d), newWorkflowCmd(d), newHookCmd(d))
 	return root
 }
 
 // Execute runs the CLI with the process arguments and returns the exit code.
 func Execute() int {
-	return run(Deps{Out: os.Stdout, Err: os.Stderr, In: os.Stdin, Interactive: isTerminal(os.Stdin)}, os.Args[1:])
+	return run(Deps{Out: os.Stdout, Err: os.Stderr, In: os.Stdin, Interactive: isTerminal(os.Stdin), Screen: isTerminal(os.Stdout)}, os.Args[1:])
 }
 
 // isTerminal reports whether f is an interactive terminal. The null device

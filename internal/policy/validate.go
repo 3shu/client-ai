@@ -10,6 +10,7 @@ import (
 	"go.yaml.in/yaml/v3"
 
 	"github.com/3shu/client-ai/internal/core"
+	"github.com/3shu/client-ai/internal/i18n"
 	"github.com/3shu/client-ai/internal/security"
 )
 
@@ -46,28 +47,29 @@ func ValidateBlock(file string, scope Scope, key, value *yaml.Node) core.Diagnos
 		v.walk(BlockPolicy, "", value)
 	case BlockPreferences:
 		if scope.Layer == LayerOrganization {
-			v.add(core.CodeWrongPlace, key, "La organización no define preferences.",
-				"Las preferencias van en el perfil (profiles/<organización>.yaml) o en el proyecto.")
+			v.add(core.CodeWrongPlace, key, i18n.T("The organization does not define preferences.", "La organización no define preferences."),
+				i18n.T("Preferences go in the profile (profiles/<organization>.yaml) or in the project.",
+					"Las preferencias van en el perfil (profiles/<organización>.yaml) o en el proyecto."))
 			break
 		}
 		v.walk(BlockPreferences, "", value)
 	case BlockConventions:
 		switch {
 		case scope.Layer == LayerTask:
-			v.add(core.CodeWrongPlace, key, "La tarea no define conventions.",
-				"Escribe esas reglas en las instrucciones de la tarea.")
+			v.add(core.CodeWrongPlace, key, i18n.T("The task does not define conventions.", "La tarea no define conventions."),
+				i18n.T("Write those rules in the instructions of the task.", "Escribe esas reglas en las instrucciones de la tarea."))
 		case scope.Layer == LayerOrganization && scope.OrgFile != ConventionsOrgFile:
-			v.add(core.CodeWrongPlace, key, fmt.Sprintf("conventions no va en %s.yaml.", scope.OrgFile),
-				fmt.Sprintf("Muévelo a organizations/<id>/%s.yaml.", ConventionsOrgFile))
+			v.add(core.CodeWrongPlace, key, fmt.Sprintf(i18n.T("conventions does not go in %s.yaml.", "conventions no va en %s.yaml."), scope.OrgFile),
+				fmt.Sprintf(i18n.T("Move it to organizations/<id>/%s.yaml.", "Muévelo a organizations/<id>/%s.yaml."), ConventionsOrgFile))
 		default:
 			v.conventions(value)
 		}
 	default:
 		hint := ""
 		if s := core.Suggest(key.Value, Blocks); s != "" {
-			hint = fmt.Sprintf("¿Quisiste decir %s?", s)
+			hint = fmt.Sprintf(i18n.T("Did you mean %s?", "¿Quisiste decir %s?"), s)
 		}
-		v.add(core.CodeUnknownKey, key, "Clave desconocida: "+key.Value, hint)
+		v.add(core.CodeUnknownKey, key, i18n.T("Unknown key: ", "Clave desconocida: ")+key.Value, hint)
 	}
 	return v.diags
 }
@@ -88,9 +90,9 @@ func ValidateValue(file, block, path string, key, value *yaml.Node) core.Diagnos
 			}
 		}
 		if s := core.Suggest(path, all); s != "" {
-			hint = fmt.Sprintf("¿Quisiste decir %s?", s)
+			hint = fmt.Sprintf(i18n.T("Did you mean %s?", "¿Quisiste decir %s?"), s)
 		}
-		v.add(core.CodeUnknownKey, key, "Clave desconocida: "+block+"."+path, hint)
+		v.add(core.CodeUnknownKey, key, i18n.T("Unknown key: ", "Clave desconocida: ")+block+"."+path, hint)
 		return v.diags
 	}
 	v.value(def, block+"."+path, value)
@@ -116,13 +118,14 @@ func isNull(n *yaml.Node) bool {
 // mapping checks that n is a mapping; full is the key shown to the user.
 func (v *validator) mapping(full string, n *yaml.Node) bool {
 	if isNull(n) {
-		v.add(core.CodeInvalidValue, n, full+" no admite un valor nulo.",
-			"Escribe sus claves debajo, o quita "+full+" si no defines nada.")
+		v.add(core.CodeInvalidValue, n, full+i18n.T(" does not accept a null value.", " no admite un valor nulo."),
+			i18n.T("Write its keys below it, or remove "+full+" if you define nothing.",
+				"Escribe sus claves debajo, o quita "+full+" si no defines nada."))
 		return false
 	}
 	if n.Kind != yaml.MappingNode {
-		v.add(core.CodeInvalidValue, n, full+" debe ser un mapa de claves.",
-			"Escribe sus claves debajo, con sangría.")
+		v.add(core.CodeInvalidValue, n, full+i18n.T(" must be a mapping of keys.", " debe ser un mapa de claves."),
+			i18n.T("Write its keys below it, indented.", "Escribe sus claves debajo, con sangría."))
 		return false
 	}
 	return true
@@ -140,8 +143,8 @@ func (v *validator) walk(block, prefix string, n *yaml.Node) {
 		if def, ok := Lookup(block, path); ok {
 			if !def.allows(v.scope.Layer) {
 				v.add(core.CodeWrongPlace, k,
-					fmt.Sprintf("%s no se admite en la capa %s.", full, v.scope.Layer.Name()),
-					"Se admite en: "+layerNames(def.Layers)+".")
+					fmt.Sprintf(i18n.T("%s is not accepted in the %s layer.", "%s no se admite en la capa %s."), full, v.scope.Layer.Name()),
+					i18n.T("Accepted in: ", "Se admite en: ")+layerNames(def.Layers)+".")
 				continue
 			}
 			v.value(def, full, val)
@@ -150,8 +153,8 @@ func (v *validator) walk(block, prefix string, n *yaml.Node) {
 		if isGroup(block, path) {
 			if block == BlockPolicy && prefix == "" && v.scope.Layer == LayerOrganization {
 				if f, _ := OrgFileFor(path); f != v.scope.OrgFile {
-					v.add(core.CodeWrongPlace, k, fmt.Sprintf("%s no va en %s.yaml.", full, v.scope.OrgFile),
-						fmt.Sprintf("Muévelo a organizations/<id>/%s.yaml.", f))
+					v.add(core.CodeWrongPlace, k, fmt.Sprintf(i18n.T("%s does not go in %s.yaml.", "%s no va en %s.yaml."), full, v.scope.OrgFile),
+						fmt.Sprintf(i18n.T("Move it to organizations/<id>/%s.yaml.", "Muévelo a organizations/<id>/%s.yaml."), f))
 					continue
 				}
 			}
@@ -163,45 +166,45 @@ func (v *validator) walk(block, prefix string, n *yaml.Node) {
 			other = BlockPolicy
 		}
 		if _, ok := Lookup(other, path); ok || isGroup(other, path) {
-			v.add(core.CodeWrongPlace, k, fmt.Sprintf("%s no va en %s.", path, block),
-				fmt.Sprintf("Va en %s.%s.", other, path))
+			v.add(core.CodeWrongPlace, k, fmt.Sprintf(i18n.T("%s does not go in %s.", "%s no va en %s."), path, block),
+				fmt.Sprintf(i18n.T("It goes in %s.%s.", "Va en %s.%s."), other, path))
 			continue
 		}
 		hint := ""
 		if s := core.Suggest(k.Value, children(block, prefix)); s != "" {
-			hint = fmt.Sprintf("¿Quisiste decir %s?", s)
+			hint = fmt.Sprintf(i18n.T("Did you mean %s?", "¿Quisiste decir %s?"), s)
 		}
-		v.add(core.CodeUnknownKey, k, "Clave desconocida: "+full, hint)
+		v.add(core.CodeUnknownKey, k, i18n.T("Unknown key: ", "Clave desconocida: ")+full, hint)
 	}
 }
 
 func (v *validator) value(def Key, full string, n *yaml.Node) {
 	hint := acceptedHint(def)
 	if isNull(n) {
-		v.add(core.CodeInvalidValue, n, full+" no admite un valor nulo.", hint)
+		v.add(core.CodeInvalidValue, n, full+i18n.T(" does not accept a null value.", " no admite un valor nulo."), hint)
 		return
 	}
 	switch def.Kind {
 	case KindEnum:
 		if !isString(n) || !contains(def.Values, n.Value) {
-			v.add(core.CodeInvalidValue, n, fmt.Sprintf("Valor no admitido en %s: %s", full, show(n)), hint)
+			v.add(core.CodeInvalidValue, n, fmt.Sprintf(i18n.T("Invalid value in %s: %s", "Valor no admitido en %s: %s"), full, show(n)), hint)
 		}
 	case KindInt:
 		i, err := strconv.Atoi(n.Value)
 		if n.Kind != yaml.ScalarNode || n.Tag != "!!int" || err != nil || i < def.Min {
-			v.add(core.CodeInvalidValue, n, fmt.Sprintf("Valor no admitido en %s: %s", full, show(n)), hint)
+			v.add(core.CodeInvalidValue, n, fmt.Sprintf(i18n.T("Invalid value in %s: %s", "Valor no admitido en %s: %s"), full, show(n)), hint)
 		}
 	case KindBool:
 		if n.Kind != yaml.ScalarNode || n.Tag != "!!bool" {
-			v.add(core.CodeInvalidValue, n, fmt.Sprintf("Valor no admitido en %s: %s", full, show(n)), hint)
+			v.add(core.CodeInvalidValue, n, fmt.Sprintf(i18n.T("Invalid value in %s: %s", "Valor no admitido en %s: %s"), full, show(n)), hint)
 		}
 	case KindText:
 		if !isString(n) || strings.TrimSpace(n.Value) == "" {
-			v.add(core.CodeInvalidValue, n, fmt.Sprintf("Valor no admitido en %s: %s", full, show(n)), hint)
+			v.add(core.CodeInvalidValue, n, fmt.Sprintf(i18n.T("Invalid value in %s: %s", "Valor no admitido en %s: %s"), full, show(n)), hint)
 		}
 	case KindEnumList, KindTextList, KindHostList, KindDirList:
 		if n.Kind != yaml.SequenceNode {
-			v.add(core.CodeInvalidValue, n, full+" debe ser una lista.", hint)
+			v.add(core.CodeInvalidValue, n, full+i18n.T(" must be a list.", " debe ser una lista."), hint)
 			return
 		}
 		for _, item := range n.Content {
@@ -216,7 +219,7 @@ func (v *validator) value(def Key, full string, n *yaml.Node) {
 				ok = validDir(item.Value)
 			}
 			if !ok {
-				v.add(core.CodeInvalidValue, item, fmt.Sprintf("Elemento no admitido en %s: %s", full, show(item)), hint)
+				v.add(core.CodeInvalidValue, item, fmt.Sprintf(i18n.T("Invalid item in %s: %s", "Elemento no admitido en %s: %s"), full, show(item)), hint)
 			}
 		}
 	}
@@ -232,8 +235,9 @@ func (v *validator) conventions(n *yaml.Node) {
 		k, val := n.Content[i], n.Content[i+1]
 		full := BlockConventions + "." + k.Value
 		if err := core.ValidateID(k.Value); err != nil {
-			v.add(core.CodeInvalidValue, k, "Identificador de convención no válido: "+k.Value,
-				"Usa minúsculas, números y guiones, por ejemplo commit-format.")
+			v.add(core.CodeInvalidValue, k, i18n.T("Invalid convention identifier: ", "Identificador de convención no válido: ")+k.Value,
+				i18n.T("Use lowercase letters, numbers and hyphens, for example commit-format.",
+					"Usa minúsculas, números y guiones, por ejemplo commit-format."))
 			continue
 		}
 		if !v.mapping(full, val) {
@@ -247,29 +251,29 @@ func (v *validator) conventions(n *yaml.Node) {
 			case "rule":
 				hasRule = true
 				if isNull(fv) || !isString(fv) || strings.TrimSpace(fv.Value) == "" {
-					v.add(core.CodeInvalidValue, fv, fmt.Sprintf("Valor no admitido en %s: %s", ffull, show(fv)),
-						"Un texto no vacío con la regla.")
+					v.add(core.CodeInvalidValue, fv, fmt.Sprintf(i18n.T("Invalid value in %s: %s", "Valor no admitido en %s: %s"), ffull, show(fv)),
+						i18n.T("A non-empty text with the rule.", "Un texto no vacío con la regla."))
 				}
 			case "locked":
 				if v.scope.Layer != LayerOrganization {
-					v.add(core.CodeWrongPlace, fk, fmt.Sprintf("%s no se admite en la capa %s.", ffull, v.scope.Layer.Name()),
-						"Solo la organización puede bloquear una convención.")
+					v.add(core.CodeWrongPlace, fk, fmt.Sprintf(i18n.T("%s is not accepted in the %s layer.", "%s no se admite en la capa %s."), ffull, v.scope.Layer.Name()),
+						i18n.T("Only the organization can lock a convention.", "Solo la organización puede bloquear una convención."))
 					continue
 				}
 				if fv.Kind != yaml.ScalarNode || fv.Tag != "!!bool" {
-					v.add(core.CodeInvalidValue, fv, fmt.Sprintf("Valor no admitido en %s: %s", ffull, show(fv)), "true o false.")
+					v.add(core.CodeInvalidValue, fv, fmt.Sprintf(i18n.T("Invalid value in %s: %s", "Valor no admitido en %s: %s"), ffull, show(fv)), i18n.T("true or false.", "true o false."))
 				}
 			default:
 				hint := ""
 				if s := core.Suggest(fk.Value, conventionFields); s != "" {
-					hint = fmt.Sprintf("¿Quisiste decir %s?", s)
+					hint = fmt.Sprintf(i18n.T("Did you mean %s?", "¿Quisiste decir %s?"), s)
 				}
-				v.add(core.CodeUnknownKey, fk, "Clave desconocida: "+ffull, hint)
+				v.add(core.CodeUnknownKey, fk, i18n.T("Unknown key: ", "Clave desconocida: ")+ffull, hint)
 			}
 		}
 		if !hasRule {
-			v.add(core.CodeMissingField, k, "Falta el campo obligatorio "+full+".rule.",
-				"Añade rule: con el texto de la convención.")
+			v.add(core.CodeMissingField, k, i18n.T("The required field "+full+".rule is missing.", "Falta el campo obligatorio "+full+".rule."),
+				i18n.T("Add rule: with the text of the convention.", "Añade rule: con el texto de la convención."))
 		}
 	}
 }
@@ -281,12 +285,12 @@ func isString(n *yaml.Node) bool {
 func show(n *yaml.Node) string {
 	switch n.Kind {
 	case yaml.MappingNode:
-		return "un mapa"
+		return i18n.T("a mapping", "un mapa")
 	case yaml.SequenceNode:
-		return "una lista"
+		return i18n.T("a list", "una lista")
 	}
 	if security.LooksLikeSecret("", n.Value) {
-		return security.Hidden
+		return security.Hidden()
 	}
 	if n.Tag == "!!str" {
 		return strconv.Quote(n.Value)
@@ -297,21 +301,23 @@ func show(n *yaml.Node) string {
 func acceptedHint(def Key) string {
 	switch def.Kind {
 	case KindEnum:
-		return "Valores aceptados: " + strings.Join(def.Values, ", ") + "."
+		return i18n.T("Accepted values: ", "Valores aceptados: ") + strings.Join(def.Values, ", ") + "."
 	case KindInt:
-		return fmt.Sprintf("Un número entero mayor o igual que %d.", def.Min)
+		return fmt.Sprintf(i18n.T("A whole number greater than or equal to %d.", "Un número entero mayor o igual que %d."), def.Min)
 	case KindBool:
-		return "true o false."
+		return i18n.T("true or false.", "true o false.")
 	case KindText:
-		return "Un texto no vacío."
+		return i18n.T("A non-empty text.", "Un texto no vacío.")
 	case KindEnumList:
-		return "Una lista con valores de: " + strings.Join(def.Values, ", ") + "."
+		return i18n.T("A list with values from: ", "Una lista con valores de: ") + strings.Join(def.Values, ", ") + "."
 	case KindTextList:
-		return "Una lista de textos no vacíos, por ejemplo [a, b]."
+		return i18n.T("A list of non-empty texts, for example [a, b].", "Una lista de textos no vacíos, por ejemplo [a, b].")
 	case KindDirList:
-		return "Una carpeta con ruta absoluta o que empiece por ~/, sin comodines ni .., por ejemplo [~/go/pkg/mod]."
+		return i18n.T("A folder with an absolute path or one that begins with ~/, without wildcards or .., for example [~/go/pkg/mod].",
+			"Una carpeta con ruta absoluta o que empiece por ~/, sin comodines ni .., por ejemplo [~/go/pkg/mod].")
 	case KindHostList:
-		return "Un host exacto o *.dominio, sin protocolo, puerto ni ruta, por ejemplo [github.com, \"*.npmjs.org\"]."
+		return i18n.T("An exact host or *.domain, without protocol, port or path, for example [github.com, \"*.npmjs.org\"].",
+			"Un host exacto o *.dominio, sin protocolo, puerto ni ruta, por ejemplo [github.com, \"*.npmjs.org\"].")
 	}
 	return ""
 }

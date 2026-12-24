@@ -14,6 +14,7 @@ import (
 	"go.yaml.in/yaml/v3"
 
 	"github.com/3shu/client-ai/internal/core"
+	"github.com/3shu/client-ai/internal/i18n"
 	"github.com/3shu/client-ai/internal/platform"
 	"github.com/3shu/client-ai/internal/policy"
 )
@@ -47,8 +48,8 @@ func LoadAll(paths core.Paths) ([]Organization, core.Diagnostics) {
 	if err != nil {
 		return nil, core.Diagnostics{{
 			Code: core.CodeUnreadable, File: paths.OrganizationsDir(),
-			Msg:  "No se puede leer la carpeta de organizaciones: " + err.Error(),
-			Hint: "Comprueba sus permisos.",
+			Msg:  i18n.T("The organizations folder cannot be read: ", "No se puede leer la carpeta de organizaciones: ") + err.Error(),
+			Hint: i18n.T("Check its permissions.", "Comprueba sus permisos."),
 		}}
 	}
 	var orgs []Organization
@@ -61,8 +62,9 @@ func LoadAll(paths core.Paths) ([]Organization, core.Diagnostics) {
 		if !e.IsDir() {
 			diags = append(diags, core.Diagnostic{
 				Code: core.CodeWrongPlace, File: full,
-				Msg:  "Archivo suelto en organizations/: " + e.Name(),
-				Hint: "Cada organización es una carpeta: organizations/<id>/policy.yaml.",
+				Msg: i18n.T("Loose file in organizations/: ", "Archivo suelto en organizations/: ") + e.Name(),
+				Hint: i18n.T("Each organization is a folder: organizations/<id>/policy.yaml.",
+					"Cada organización es una carpeta: organizations/<id>/policy.yaml."),
 			})
 			continue
 		}
@@ -91,15 +93,17 @@ func Load(paths core.Paths, id string) (*Organization, core.Diagnostics) {
 	if err := core.ValidateID(id); err != nil {
 		return nil, core.Diagnostics{{
 			Code: core.CodeInvalidValue, File: dir,
-			Msg:  "Nombre de carpeta de organización no válido: " + id,
-			Hint: "Usa minúsculas, números y guiones; el nombre de la carpeta es el identificador.",
+			Msg: i18n.T("Invalid organization folder name: ", "Nombre de carpeta de organización no válido: ") + id,
+			Hint: i18n.T("Use lowercase letters, numbers and hyphens; the name of the folder is the identifier.",
+				"Usa minúsculas, números y guiones; el nombre de la carpeta es el identificador."),
 		}}
 	}
 	if id == core.PersonalScope {
 		return nil, core.Diagnostics{{
 			Code: core.CodeInvalidValue, File: dir,
-			Msg:  "personal es un identificador reservado y no puede ser una organización.",
-			Hint: "Renombra la carpeta con el identificador de la empresa.",
+			Msg: i18n.T("personal is a reserved identifier and cannot be an organization.",
+				"personal es un identificador reservado y no puede ser una organización."),
+			Hint: i18n.T("Rename the folder with the identifier of the company.", "Renombra la carpeta con el identificador de la empresa."),
 		}}
 	}
 
@@ -113,8 +117,9 @@ func Load(paths core.Paths, id string) (*Organization, core.Diagnostics) {
 			if name == "policy" {
 				l.diags = append(l.diags, core.Diagnostic{
 					Code: core.CodeMissingField, File: file,
-					Msg:  "Falta policy.yaml en la organización " + id + ".",
-					Hint: "Créalo con schema_version: 1 y el bloque organization (id y remotes).",
+					Msg: i18n.T("policy.yaml is missing in organization ", "Falta policy.yaml en la organización ") + id + ".",
+					Hint: i18n.T("Create it with schema_version: 1 and the organization block (id and remotes).",
+						"Créalo con schema_version: 1 y el bloque organization (id y remotes)."),
 				})
 			}
 			continue
@@ -150,18 +155,18 @@ func (l *loader) add(code, file string, n *yaml.Node, msg, hint string) {
 }
 
 func (l *loader) unknown(file string, k *yaml.Node, full string, valid []string) {
-	hint := "Claves válidas: " + strings.Join(valid, ", ") + "."
+	hint := i18n.T("Valid keys: ", "Claves válidas: ") + strings.Join(valid, ", ") + "."
 	if s := core.Suggest(k.Value, valid); s != "" {
-		hint = fmt.Sprintf("¿Quisiste decir %s?", s)
+		hint = fmt.Sprintf(i18n.T("Did you mean %s?", "¿Quisiste decir %s?"), s)
 	}
-	l.add(core.CodeUnknownKey, file, k, "Clave desconocida: "+full, hint)
+	l.add(core.CodeUnknownKey, file, k, i18n.T("Unknown key: ", "Clave desconocida: ")+full, hint)
 }
 
 // unexpectedFiles reports anything in the folder besides the four files.
 func (l *loader) unexpectedFiles(dir string) {
 	entries, err := os.ReadDir(dir)
 	if err != nil {
-		l.add(core.CodeUnreadable, dir, nil, "No se puede leer la carpeta: "+err.Error(), "Comprueba sus permisos.")
+		l.add(core.CodeUnreadable, dir, nil, i18n.T("The folder cannot be read: ", "No se puede leer la carpeta: ")+err.Error(), i18n.T("Check its permissions.", "Comprueba sus permisos."))
 		return
 	}
 	valid := make([]string, len(core.OrganizationFiles))
@@ -183,11 +188,11 @@ func (l *loader) unexpectedFiles(dir string) {
 			}
 		}
 		if !ok {
-			hint := "Archivos válidos: " + strings.Join(valid, ", ") + "."
+			hint := i18n.T("Valid files: ", "Archivos válidos: ") + strings.Join(valid, ", ") + "."
 			if s := core.Suggest(name, valid); s != "" {
-				hint = fmt.Sprintf("¿Quisiste decir %s?", s)
+				hint = fmt.Sprintf(i18n.T("Did you mean %s?", "¿Quisiste decir %s?"), s)
 			}
-			l.add(core.CodeUnknownKey, filepath.Join(dir, name), nil, "Archivo desconocido en la organización: "+name, hint)
+			l.add(core.CodeUnknownKey, filepath.Join(dir, name), nil, i18n.T("Unknown file in the organization: ", "Archivo desconocido en la organización: ")+name, hint)
 		}
 	}
 }
@@ -207,8 +212,8 @@ func (l *loader) file(name, file string, root *yaml.Node) {
 			l.diags = append(l.diags, policy.ValidateBlock(file, scope, k, v)...)
 		case k.Value == "organization" || k.Value == "exceptions":
 			if name != "policy" {
-				l.add(core.CodeWrongPlace, file, k, k.Value+" no va en "+name+".yaml.",
-					"Muévelo a organizations/"+l.org.ID+"/policy.yaml.")
+				l.add(core.CodeWrongPlace, file, k, k.Value+i18n.T(" does not go in ", " no va en ")+name+".yaml.",
+					i18n.T("Move it to organizations/", "Muévelo a organizations/")+l.org.ID+"/policy.yaml.")
 				continue
 			}
 			if k.Value == "organization" {
@@ -222,8 +227,9 @@ func (l *loader) file(name, file string, root *yaml.Node) {
 		}
 	}
 	if name == "policy" && !hasOrg {
-		l.add(core.CodeMissingField, file, root, "Falta el bloque organization.",
-			"Añade organization con id: "+l.org.ID+" y al menos un patrón en remotes.")
+		l.add(core.CodeMissingField, file, root, i18n.T("The organization block is missing.", "Falta el bloque organization."),
+			i18n.T("Add organization with id: "+l.org.ID+" and at least one pattern in remotes.",
+				"Añade organization con id: "+l.org.ID+" y al menos un patrón en remotes."))
 	}
 }
 
@@ -235,7 +241,7 @@ func isText(n *yaml.Node) bool {
 
 func (l *loader) mapping(file, full string, n *yaml.Node) bool {
 	if isNull(n) || n.Kind != yaml.MappingNode {
-		l.add(core.CodeInvalidValue, file, n, full+" debe ser un mapa de claves.", "Escribe sus claves debajo, con sangría.")
+		l.add(core.CodeInvalidValue, file, n, full+i18n.T(" must be a mapping of keys.", " debe ser un mapa de claves."), i18n.T("Write its keys below it, indented.", "Escribe sus claves debajo, con sangría."))
 		return false
 	}
 	return true
@@ -253,15 +259,16 @@ func (l *loader) organization(file string, n *yaml.Node) {
 		case "id":
 			switch {
 			case !isText(v):
-				l.add(core.CodeInvalidValue, file, v, "organization.id debe ser un texto.", "Usa el nombre de la carpeta: "+l.org.ID+".")
+				l.add(core.CodeInvalidValue, file, v, i18n.T("organization.id must be a text.", "organization.id debe ser un texto."), i18n.T("Use the name of the folder: ", "Usa el nombre de la carpeta: ")+l.org.ID+".")
 			case v.Value != l.org.ID:
 				l.add(core.CodeInvalidValue, file, v,
-					fmt.Sprintf("organization.id es %s, pero la carpeta se llama %s.", v.Value, l.org.ID),
-					"El identificador debe ser igual al nombre de la carpeta. Cambia uno de los dos.")
+					fmt.Sprintf(i18n.T("organization.id is %s, but the folder is called %s.", "organization.id es %s, pero la carpeta se llama %s."), v.Value, l.org.ID),
+					i18n.T("The identifier must be the same as the name of the folder. Change one of the two.",
+						"El identificador debe ser igual al nombre de la carpeta. Cambia uno de los dos."))
 			}
 		case "name":
 			if !isText(v) {
-				l.add(core.CodeInvalidValue, file, v, "organization.name debe ser un texto no vacío.", "Por ejemplo, name: Acme.")
+				l.add(core.CodeInvalidValue, file, v, i18n.T("organization.name must be a non-empty text.", "organization.name debe ser un texto no vacío."), i18n.T("For example, name: Acme.", "Por ejemplo, name: Acme."))
 				continue
 			}
 			l.org.Name = v.Value
@@ -273,10 +280,11 @@ func (l *loader) organization(file string, n *yaml.Node) {
 	}
 	for _, f := range []string{"id", "remotes"} {
 		if !seen[f] {
-			l.add(core.CodeMissingField, file, n, "Falta el campo obligatorio organization."+f+".",
+			l.add(core.CodeMissingField, file, n, i18n.T("The required field organization."+f+" is missing.", "Falta el campo obligatorio organization."+f+"."),
 				map[string]string{
-					"id":      "Añade id: " + l.org.ID + ".",
-					"remotes": "Añade al menos un patrón, por ejemplo remotes: [github.com/" + l.org.ID + "/*].",
+					"id": i18n.T("Add id: ", "Añade id: ") + l.org.ID + ".",
+					"remotes": i18n.T("Add at least one pattern, for example remotes: [github.com/",
+						"Añade al menos un patrón, por ejemplo remotes: [github.com/") + l.org.ID + "/*].",
 				}[f])
 		}
 	}
@@ -284,18 +292,18 @@ func (l *loader) organization(file string, n *yaml.Node) {
 
 func (l *loader) remotes(file string, n *yaml.Node) {
 	if n.Kind != yaml.SequenceNode {
-		l.add(core.CodeInvalidValue, file, n, "organization.remotes debe ser una lista de patrones.",
-			"Por ejemplo, remotes: [github.com/"+l.org.ID+"/*].")
+		l.add(core.CodeInvalidValue, file, n, i18n.T("organization.remotes must be a list of patterns.", "organization.remotes debe ser una lista de patrones."),
+			i18n.T("For example, remotes: [github.com/", "Por ejemplo, remotes: [github.com/")+l.org.ID+"/*].")
 		return
 	}
 	if len(n.Content) == 0 {
-		l.add(core.CodeMissingField, file, n, "organization.remotes está vacío.",
-			"Añade al menos un patrón, por ejemplo github.com/"+l.org.ID+"/*.")
+		l.add(core.CodeMissingField, file, n, i18n.T("organization.remotes is empty.", "organization.remotes está vacío."),
+			i18n.T("Add at least one pattern, for example github.com/", "Añade al menos un patrón, por ejemplo github.com/")+l.org.ID+"/*.")
 		return
 	}
 	for _, item := range n.Content {
 		if !isText(item) {
-			l.add(core.CodeInvalidValue, file, item, "Patrón de remote no válido.", "Un texto sin espacios, por ejemplo github.com/"+l.org.ID+"/*.")
+			l.add(core.CodeInvalidValue, file, item, i18n.T("Invalid remote pattern.", "Patrón de remote no válido."), i18n.T("A text without spaces, for example github.com/", "Un texto sin espacios, por ejemplo github.com/")+l.org.ID+"/*.")
 			continue
 		}
 		if err := ValidateRemotePattern(item.Value); err != nil {
@@ -313,7 +321,8 @@ func (e *PatternError) Error() string { return e.Msg }
 
 // Hint suggests a valid pattern for organization id.
 func (e *PatternError) Hint(id string) string {
-	return "Escribe host/ruta, sin protocolo, usuario ni espacios: github.com/" + id + "/*."
+	return i18n.T("Write host/path, without protocol, user or spaces: github.com/",
+		"Escribe host/ruta, sin protocolo, usuario ni espacios: github.com/") + id + "/*."
 }
 
 // ValidateRemotePattern checks a pattern of organization.remotes: host/path,
@@ -321,16 +330,16 @@ func (e *PatternError) Hint(id string) string {
 func ValidateRemotePattern(p string) *PatternError {
 	switch {
 	case strings.TrimSpace(p) == "" || strings.ContainsAny(p, " \t"):
-		return &PatternError{"Patrón de remote no válido."}
+		return &PatternError{i18n.T("Invalid remote pattern.", "Patrón de remote no válido.")}
 	case strings.Contains(p, "://") || strings.Contains(p, "@"):
-		return &PatternError{"El patrón de remote no está normalizado."}
+		return &PatternError{i18n.T("The remote pattern is not normalized.", "El patrón de remote no está normalizado.")}
 	}
 	return nil
 }
 
 func (l *loader) exceptions(file string, n *yaml.Node) {
 	if n.Kind != yaml.SequenceNode {
-		l.add(core.CodeInvalidValue, file, n, "exceptions debe ser una lista.", "Cada elemento empieza con - project: ...")
+		l.add(core.CodeInvalidValue, file, n, i18n.T("exceptions must be a list.", "exceptions debe ser una lista."), i18n.T("Each item begins with - project: ...", "Cada elemento empieza con - project: ..."))
 		return
 	}
 	seen := map[string]*yaml.Node{}
@@ -346,8 +355,8 @@ func (l *loader) exceptions(file string, n *yaml.Node) {
 		id := ex.Project + " " + ex.Key
 		if prev, dup := seen[id]; dup {
 			l.add(core.CodeDuplicate, file, item,
-				fmt.Sprintf("Excepción repetida para %s y %s.", ex.Project, ex.Key),
-				fmt.Sprintf("Ya hay una en la línea %d. Deja una sola.", prev.Line))
+				fmt.Sprintf(i18n.T("Repeated exception for %s and %s.", "Excepción repetida para %s y %s."), ex.Project, ex.Key),
+				fmt.Sprintf(i18n.T("There is already one at line %d. Keep only one.", "Ya hay una en la línea %d. Deja una sola."), prev.Line))
 			continue
 		}
 		seen[id] = item
@@ -375,20 +384,21 @@ func (l *loader) exception(file, full string, n *yaml.Node) (policy.Exception, b
 		}
 	}
 	if len(missing) > 0 {
-		l.add(core.CodeBadException, file, n, "Excepción incompleta en "+full+": falta "+strings.Join(missing, ", ")+".",
-			"Una excepción exige project, key, value, reason, approved_by y expires.")
+		l.add(core.CodeBadException, file, n, i18n.T("Incomplete exception in "+full+": missing "+strings.Join(missing, ", ")+".", "Excepción incompleta en "+full+": falta "+strings.Join(missing, ", ")+"."),
+			i18n.T("An exception requires project, key, value, reason, approved_by and expires.",
+				"Una excepción exige project, key, value, reason, approved_by y expires."))
 		return ex, false
 	}
 
 	if v := fields["project"]; !isText(v) || core.ValidateID(v.Value) != nil {
-		l.add(core.CodeInvalidValue, file, v, full+".project no es un identificador de proyecto.", "Usa el id de projects/<id>.yaml, por ejemplo my-app.")
+		l.add(core.CodeInvalidValue, file, v, full+i18n.T(".project is not a project identifier.", ".project no es un identificador de proyecto."), i18n.T("Use the id of projects/<id>.yaml, for example my-app.", "Usa el id de projects/<id>.yaml, por ejemplo my-app."))
 		ok = false
 	} else {
 		ex.Project = v.Value
 	}
 	for _, f := range []string{"reason", "approved_by"} {
 		if v := fields[f]; !isText(v) {
-			l.add(core.CodeInvalidValue, file, v, full+"."+f+" debe ser un texto no vacío.", "Explica el motivo y quién lo aprobó.")
+			l.add(core.CodeInvalidValue, file, v, full+"."+f+i18n.T(" must be a non-empty text.", " debe ser un texto no vacío."), i18n.T("Explain the reason and who approved it.", "Explica el motivo y quién lo aprobó."))
 			ok = false
 		}
 	}
@@ -396,7 +406,7 @@ func (l *loader) exception(file, full string, n *yaml.Node) (policy.Exception, b
 
 	expires := fields["expires"]
 	if t, err := time.ParseInLocation("2006-01-02", expires.Value, time.Local); err != nil || expires.Kind != yaml.ScalarNode {
-		l.add(core.CodeInvalidValue, file, expires, full+".expires no es una fecha válida.", "Usa el formato AAAA-MM-DD, por ejemplo \"2027-03-31\".")
+		l.add(core.CodeInvalidValue, file, expires, full+i18n.T(".expires is not a valid date.", ".expires no es una fecha válida."), i18n.T("Use the format YYYY-MM-DD, for example \"2027-03-31\".", "Usa el formato AAAA-MM-DD, por ejemplo \"2027-03-31\"."))
 		ok = false
 	} else {
 		ex.Expires = t
@@ -404,13 +414,14 @@ func (l *loader) exception(file, full string, n *yaml.Node) (policy.Exception, b
 
 	keyNode := fields["key"]
 	if !isText(keyNode) {
-		l.add(core.CodeInvalidValue, file, keyNode, full+".key debe ser una clave de policy.", "Por ejemplo, key: models.allowed.")
+		l.add(core.CodeInvalidValue, file, keyNode, full+i18n.T(".key must be a policy key.", ".key debe ser una clave de policy."), i18n.T("For example, key: models.allowed.", "Por ejemplo, key: models.allowed."))
 		return ex, false
 	}
 	ex.Key = strings.TrimPrefix(keyNode.Value, policy.BlockPolicy+".")
 	if def, found := policy.Lookup(policy.BlockPolicy, ex.Key); found && def.Fixed {
-		l.add(core.CodeBadException, file, keyNode, full+": policy."+ex.Key+" es una regla fija y no admite excepciones.",
-			"Las reglas fijas valen para todos los proyectos.")
+		l.add(core.CodeBadException, file, keyNode, full+": policy."+ex.Key+i18n.T(" is a fixed rule and does not accept exceptions.",
+			" es una regla fija y no admite excepciones."),
+			i18n.T("Fixed rules apply to every project.", "Las reglas fijas valen para todos los proyectos."))
 		return ex, false
 	}
 	vd := policy.ValidateValue(file, policy.BlockPolicy, ex.Key, keyNode, fields["value"])
@@ -456,7 +467,8 @@ func Create(paths core.Paths, id, name string, remotes []string) (bool, error) {
 		return false, err
 	}
 	if id == core.PersonalScope {
-		return false, fmt.Errorf("%s está reservado para el ámbito personal; elige otro identificador de organización", id)
+		return false, fmt.Errorf(i18n.T("%s is reserved for the personal scope; choose another organization identifier",
+			"%s está reservado para el ámbito personal; elige otro identificador de organización"), id)
 	}
 	file, err := PolicyFile(paths, id)
 	if err != nil {
@@ -466,7 +478,8 @@ func Create(paths core.Paths, id, name string, remotes []string) (bool, error) {
 		return false, nil
 	}
 	if len(remotes) == 0 {
-		return false, fmt.Errorf("falta al menos un patrón de remote para la organización %s; usa --org-remote github.com/%s/*", id, id)
+		return false, fmt.Errorf(i18n.T("at least one remote pattern is missing for organization %s; use --org-remote github.com/%s/*",
+			"falta al menos un patrón de remote para la organización %s; usa --org-remote github.com/%s/*"), id, id)
 	}
 	for _, r := range remotes {
 		if perr := ValidateRemotePattern(r); perr != nil {
@@ -478,13 +491,13 @@ func Create(paths core.Paths, id, name string, remotes []string) (bool, error) {
 		Organization:  newOrgInfo{ID: id, Name: name, Remotes: remotes},
 	})
 	if err != nil {
-		return false, fmt.Errorf("no se pudo generar %s: %w", file, err)
+		return false, fmt.Errorf(i18n.T("%s could not be generated: %w", "no se pudo generar %s: %w"), file, err)
 	}
 	dir := filepath.Dir(file)
 	dirCreated := false
 	if _, err := os.Stat(dir); errors.Is(err, fs.ErrNotExist) {
 		if err := platform.MkdirPrivate(dir); err != nil {
-			return false, fmt.Errorf("no se pudo crear %s: %w", dir, err)
+			return false, fmt.Errorf(i18n.T("%s could not be created: %w", "no se pudo crear %s: %w"), dir, err)
 		}
 		dirCreated = true
 	}
@@ -497,7 +510,7 @@ func Create(paths core.Paths, id, name string, remotes []string) (bool, error) {
 		if dirCreated {
 			os.Remove(dir)
 		}
-		return false, fmt.Errorf("el archivo generado no es válido:\n%w", diags)
+		return false, fmt.Errorf(i18n.T("the generated file is not valid:\n%w", "el archivo generado no es válido:\n%w"), diags)
 	}
 	return true, nil
 }

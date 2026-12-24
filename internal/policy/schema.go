@@ -6,6 +6,8 @@ package policy
 import (
 	"sort"
 	"strings"
+
+	"github.com/3shu/client-ai/internal/i18n"
 )
 
 // Layer is one of the five configuration layers.
@@ -23,17 +25,17 @@ const (
 func (l Layer) Name() string {
 	switch l {
 	case LayerProduct:
-		return "producto"
+		return i18n.T("product", "producto")
 	case LayerProfile:
-		return "perfil"
+		return i18n.T("profile", "perfil")
 	case LayerOrganization:
-		return "organización"
+		return i18n.T("organization", "organización")
 	case LayerProject:
-		return "repositorio"
+		return i18n.T("repository", "repositorio")
 	case LayerTask:
-		return "tarea"
+		return i18n.T("task", "tarea")
 	}
-	return "desconocida"
+	return i18n.T("unknown", "desconocida")
 }
 
 // Block names in a layer file.
@@ -134,7 +136,7 @@ var schema = func() []Key {
 		prefKey("topology", KindEnum, []string{"auto", "solo"}, prefLayers, "auto"),
 		prefKey("workflow", KindEnum, []string{"adaptive"}, prefLayers, "adaptive"),
 		prefKey("tools", KindTextList, nil, prefLayers, []string{}),
-		prefKey("language", KindText, nil, profileTask, "es"),
+		prefKey("language", KindEnum, i18n.Languages, profileTask, i18n.English),
 		prefKey("output_format", KindText, nil, profileTask, "markdown"),
 	}
 	for role, model := range roleModels {

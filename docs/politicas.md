@@ -125,7 +125,7 @@ Se puede definir en las capas 2, 3, 4 y 5.
 | `topology` (`auto` o `solo`) | 2, 4, 5 | Se limita a los agentes permitidos | `auto` |
 | `workflow` (solo `adaptive`) | 2, 4, 5 | Se añaden los pasos obligatorios | `adaptive` |
 | `tools` | 2, 4, 5 | Se quitan las no autorizadas | Vacía |
-| `language` | 2, 5 | Ninguno | `es` |
+| `language` (`en` o `es`) | 2, 5 | Ninguno | `en` |
 | `output_format` | 2, 5 | Ninguno | `markdown` |
 
 - **Modelo más cercano:** se ordenan `haiku`, `sonnet`, `opus`. Se toma el más alto permitido que no supere al pedido; si no hay, el más bajo permitido por encima.
@@ -183,10 +183,11 @@ Todos los archivos empiezan con `schema_version: 1`. Los campos opcionales se om
 
 ### `config.yaml`
 
-Solo guarda ajustes de la instalación. No admite `policy` ni `preferences`, y por eso no es una capa.
+Solo guarda ajustes de la instalación. No admite `policy` ni `preferences`, y por eso no es una capa. `language` (`en` o `es`, por defecto `en`) es el idioma de `client-ai` fuera de un ámbito; dentro de uno rige `preferences.language` de su perfil, y si no lo define, inglés. `labels`, de versiones anteriores, se ignora: el nombre de un trabajo está en `project.label`.
 
 ```yaml
 schema_version: 1
+language: es
 logs:
   retention_days: 90
 ```
@@ -366,6 +367,7 @@ preferences:
 | `project.path` | Sí | Ruta existente; única entre los proyectos |
 | `project.organization` | Sí | Identificador existente o `null` |
 | `project.repository_url` | No | Se contrasta con el remote |
+| `project.label` | No | Nombre del trabajo de un repositorio con `organization: null`: letras, números y guiones, hasta 20 caracteres. No puede ser `personal` ni el identificador de una organización. Solo cambia lo que se muestra: la instancia, el perfil y la política son los personales |
 | `project.artifacts` | No | `repository`: los documentos de las tareas se versionan. `local`: quedan en el repositorio sin versionar, con `/.client-ai/` en el `.gitignore`. Si falta, `start` lo pregunta con la primera tarea |
 | `organization.id` | Sí | Igual al nombre de la carpeta; `personal` está reservado |
 | `organization.remotes` | Sí | Al menos un patrón |

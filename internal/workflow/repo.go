@@ -10,6 +10,8 @@ import (
 	"os/exec"
 	"path/filepath"
 	"strings"
+
+	"github.com/3shu/client-ai/internal/i18n"
 )
 
 const (
@@ -34,7 +36,7 @@ func git(ctx context.Context, root string, env []string, args ...string) (string
 // of the index and a folder of objects of its own, so .git does not change.
 func Fingerprint(ctx context.Context, root string) (string, error) {
 	fail := func(err error) (string, error) {
-		return "", fmt.Errorf("no se pudo calcular la huella del código: %w", err)
+		return "", fmt.Errorf(i18n.T("the fingerprint of the code could not be calculated: %w", "no se pudo calcular la huella del código: %w"), err)
 	}
 	paths, err := git(ctx, root, nil, "rev-parse", "--path-format=absolute", "--git-path", "index", "--git-path", "objects")
 	if err != nil {
@@ -42,7 +44,7 @@ func Fingerprint(ctx context.Context, root string) (string, error) {
 	}
 	index, objects, ok := strings.Cut(strings.ReplaceAll(paths, "\r", ""), "\n")
 	if !ok {
-		return fail(fmt.Errorf("respuesta inesperada de git rev-parse: %q", paths))
+		return fail(fmt.Errorf(i18n.T("unexpected answer from git rev-parse: %q", "respuesta inesperada de git rev-parse: %q"), paths))
 	}
 	tmp, err := os.MkdirTemp("", "client-ai-tree-") // 0700
 	if err != nil {
@@ -122,7 +124,8 @@ func Ignore(ctx context.Context, root string) (added bool, err error) {
 	}
 	file := filepath.Join(root, ".gitignore")
 	fail := func(why string) (bool, error) {
-		return false, fmt.Errorf("no se pudo añadir %s a %s: %s.\n  Añade esa línea a mano y vuelve a intentarlo", ignoreLine, file, why)
+		return false, fmt.Errorf(i18n.T("%s could not be added to %s: %s.\n  Add that line by hand and try again",
+			"no se pudo añadir %s a %s: %s.\n  Añade esa línea a mano y vuelve a intentarlo"), ignoreLine, file, why)
 	}
 	info, err := os.Lstat(file)
 	switch {
@@ -130,7 +133,7 @@ func Ignore(ctx context.Context, root string) (added bool, err error) {
 	case err != nil:
 		return fail(err.Error())
 	case !info.Mode().IsRegular():
-		return fail("no es un archivo normal")
+		return fail(i18n.T("it is not a regular file", "no es un archivo normal"))
 	}
 	data, err := os.ReadFile(file)
 	if err != nil && !errors.Is(err, fs.ErrNotExist) {
@@ -153,7 +156,8 @@ func Ignore(ctx context.Context, root string) (added bool, err error) {
 		return fail(err.Error())
 	}
 	if ok, err := Ignored(ctx, root); !ok {
-		return true, errors.Join(fmt.Errorf("se añadió %s a %s, pero Git sigue sin ignorar %s: revisa ese archivo", ignoreLine, file, clientDir), err)
+		return true, errors.Join(fmt.Errorf(i18n.T("%s was added to %s, but Git still does not ignore %s: check that file",
+			"se añadió %s a %s, pero Git sigue sin ignorar %s: revisa ese archivo"), ignoreLine, file, clientDir), err)
 	}
 	return true, nil
 }

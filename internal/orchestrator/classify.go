@@ -8,6 +8,8 @@ import (
 	"slices"
 	"strings"
 	"unicode"
+
+	"github.com/3shu/client-ai/internal/i18n"
 )
 
 // Profile is the risk of a task. A session's profile only goes up.
@@ -21,16 +23,30 @@ const (
 	Critical
 )
 
+// String is the name for Claude and for the audit log, always in English.
 func (p Profile) String() string {
 	switch p {
 	case Low:
-		return "bajo"
+		return "low"
 	case High:
-		return "alto"
+		return "high"
 	case Critical:
-		return "crítico"
+		return "critical"
 	}
-	return "medio"
+	return "medium"
+}
+
+// Label is the name for the user.
+func (p Profile) Label() string {
+	switch p {
+	case Low:
+		return i18n.T("low", "bajo")
+	case High:
+		return i18n.T("high", "alto")
+	case Critical:
+		return i18n.T("critical", "crítico")
+	}
+	return i18n.T("medium", "medio")
 }
 
 // Budget is how many subagents each request may launch.
@@ -62,27 +78,48 @@ func (p Profile) MainModel() string {
 // never keeps the text.
 type Classification struct {
 	Profile Profile
-	Signals []string
+	Signals []string // their names in English
 }
 
-func (c Classification) String() string {
-	if len(c.Signals) == 0 {
-		return c.Profile.String()
+// String is for Claude, always in English.
+func (c Classification) String() string { return withSignals(c.Profile.String(), c.Signals) }
+
+// Label is for the user.
+func (c Classification) Label() string {
+	var names []string
+	for _, name := range c.Signals {
+		for _, s := range append([]signal{broadWork, smallChange}, risks...) {
+			if s.name == name {
+				names = append(names, i18n.T(s.name, s.es))
+			}
+		}
 	}
-	return c.Profile.String() + " (" + strings.Join(c.Signals, ", ") + ")"
+	return withSignals(c.Profile.Label(), names)
+}
+
+func withSignals(profile string, names []string) string {
+	if len(names) == 0 {
+		return profile
+	}
+	return profile + " (" + strings.Join(names, ", ") + ")"
 }
 
 const (
-	signalProduction = "producción"
-	signalBroad      = "trabajo amplio"
-	signalSmall      = "cambio pequeño"
+	signalProduction = "production"
 	maxSmallWords    = 15 // a longer request is not an evident small change
+)
+
+// The signals that several patterns share.
+var (
+	broadWork   = signal{name: "broad work", es: "trabajo amplio"}
+	smallChange = signal{name: "small change", es: "cambio pequeño"}
 )
 
 // signal matches one of words or, when after is set, one of words followed
 // closely by one of after. Words are written without accents.
 type signal struct {
 	name  string
+	es    string // the name in Spanish
 	words string
 	after string
 }
@@ -94,13 +131,13 @@ const (
 
 var (
 	risks = []signal{
-		{name: "autenticación", words: "auth authentication authenticate autenticacion autenticar autentica oauth oauth2 oidc sso saml jwt login logins contrasena contrasenas password passwords credencial credenciales credential credentials"},
-		{name: "permisos", words: "permiso permisos permission permissions autorizacion autorizar authorization authorize rbac acl"},
-		{name: "pagos", words: "pago pagos payment payments cobro cobros reembolso reembolsos refund refunds facturacion billing"},
-		{name: "migración", words: "migracion migraciones migrar migra migre migration migrations migrate migrating"},
-		{name: "borrado de datos", words: deletes, after: records},
-		{name: "criptografía", words: "criptografia cryptography cifrar cifra cifrado descifrar encriptar encripta encriptacion encrypt encryption decrypt decryption tls"},
-		{name: signalProduction, words: "produccion production prod"},
+		{name: "authentication", es: "autenticación", words: "auth authentication authenticate autenticacion autenticar autentica oauth oauth2 oidc sso saml jwt login logins contrasena contrasenas password passwords credencial credenciales credential credentials"},
+		{name: "permissions", es: "permisos", words: "permiso permisos permission permissions autorizacion autorizar authorization authorize rbac acl"},
+		{name: "payments", es: "pagos", words: "pago pagos payment payments cobro cobros reembolso reembolsos refund refunds facturacion billing"},
+		{name: "migration", es: "migración", words: "migracion migraciones migrar migra migre migration migrations migrate migrating"},
+		{name: "data deletion", es: "borrado de datos", words: deletes, after: records},
+		{name: "cryptography", es: "criptografía", words: "criptografia cryptography cifrar cifra cifrado descifrar encriptar encripta encriptacion encrypt encryption decrypt decryption tls"},
+		{name: signalProduction, es: "producción", words: "produccion production prod"},
 	}
 	broad = []signal{
 		{words: "reescribir reescribe rewrite redisenar redisena redesign rearchitect"},
@@ -129,9 +166,9 @@ func Classify(text string) Classification {
 	case len(found) == 1:
 		return Classification{High, found}
 	case slices.ContainsFunc(broad, in):
-		return Classification{High, []string{signalBroad}}
+		return Classification{High, []string{broadWork.name}}
 	case len(words) <= maxSmallWords && slices.ContainsFunc(small, in):
-		return Classification{Low, []string{signalSmall}}
+		return Classification{Low, []string{smallChange.name}}
 	}
 	return Classification{Profile: Medium}
 }
