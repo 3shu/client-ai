@@ -57,10 +57,10 @@ var closeGrace = 5 * time.Second // the tests shorten it
 
 // StreamArgs are the arguments of a session without the interface of Claude
 // Code, held through its input and output. mcpFile holds the Config of an Asker.
-func StreamArgs(settingsFile, mcpFile, model, agents string) []string {
+func StreamArgs(settingsFile, mcpFile, model, plugin, agents string) []string {
 	return append([]string{"-p", "--input-format", "stream-json", "--output-format", "stream-json", "--verbose", "--include-partial-messages",
 		"--mcp-config", mcpFile, "--permission-prompt-tool", "mcp__" + askServer + "__" + askTool},
-		Args(settingsFile, model, agents, "")...)
+		Args(settingsFile, model, plugin, agents, "")...)
 }
 
 // Conversation is one conversation with Claude Code. Its process starts with

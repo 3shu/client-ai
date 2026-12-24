@@ -11,7 +11,7 @@ When you run `client-ai start` inside a repository, the tool:
 
 ## Status
 
-In development, with no published version yet. Weeks 1 to 8 and its own shell are closed; tasks still have to be tried on a real work instance. Still to come: skills and review, security, and integration and pilot.
+In development, with no published version yet. Weeks 1 to 8 and its own shell are closed; tasks still have to be tried on a real work instance. Skills and review (week 9) are written and still have to be tried in real sessions. Still to come: security, and integration and pilot.
 
 ## Principles
 
@@ -90,6 +90,7 @@ Without an organization, `client-ai init` is enough.
 | `start` | Opens Claude Code with the repository's policy |
 | `memory add`, `search`, `consolidate`, `remove` | Manages the project's memory |
 | `workflow list`, `verify`, `drop` | Manages the project's tasks |
+| `review <n>` | Reviews the change of a task in a separate, read-only session |
 
 `client-ai <command> --help` shows the options of each one.
 
@@ -99,13 +100,36 @@ Without an organization, `client-ai init` is enough.
 client-ai start --task "Migrate the sessions table"    # creates a task
 client-ai workflow list                                # open tasks
 client-ai start --resume 3                             # resumes task 3
-client-ai workflow verify 3                            # tests it and offers to close it
+client-ai workflow verify 3                            # tests it, reviews it and offers to close it
+client-ai review 3                                     # only the review
 ```
 
 - The task's risk chooses the model, unless you use `--model`, and limits the subagents.
 - The task's text must not contain secrets: other processes on the computer can see it while the session lasts.
 - A task is closed only with current evidence, obtained by a person. `verify` runs `project.test_command` without a shell and **outside the sandbox, with your permissions**. If the project does not define it, it asks what you checked.
 - Each task's document is saved in `.client-ai/work/`, inside the repository. The first time, you are asked whether to version it with Git.
+
+### Review
+
+Before a task is closed, another Claude Code session reviews its change, in the instance of the same scope. It can only read the repository, and it does not load the repository's settings, hooks, agents or skills. It uses your account, and it asks before starting.
+
+| Risk of the task | Required to close it |
+| --- | --- |
+| Low | Tests |
+| Medium, or no clear signals | Tests and a Reviewer |
+| High or critical | Tests, a Reviewer, a Security Reviewer and your approval |
+
+- `quality.review_minimum` can ask for more, never for less.
+- High and medium findings have to be corrected or accepted with a reason. Low ones are only shown.
+- If the code changes, the review no longer counts.
+- The change begins at the commit where the task was created. Use `--base <commit>` after a rebase, or for tasks created before reviews existed.
+- Files that may hold secrets are sent by name only. A change of more than 400 KB is reviewed in part, and you have to accept it.
+
+## Skills
+
+Sessions receive seven skills: testing, refactoring, documentation, API design, database design, secure code and dependency audit. Claude loads one only when the task needs it.
+
+You can add your own in `~/.client-ai/skills/<personal or the organization>/<name>/SKILL.md`. Each scope receives only its own. The header admits only `name`, equal to the folder, and `description`. `client-ai doctor` shows the ones that are not valid.
 
 ## Memory
 
@@ -120,7 +144,8 @@ config.yaml              Claude Code instances and the scope of each one
 profiles/<id>.yaml       preferences and policy per scope
 organizations/<id>/      the organization's policy, security, models and workflows
 projects/<id>.yaml       registered projects (source of truth)
-data/client-ai.db        SQLite: copy of projects, sessions, memory, tasks and audit log
+skills/<scope>/          skills you add for each scope
+data/client-ai.db        SQLite: copy of projects, sessions, memory, tasks, reviews and audit log
 ```
 
 The effective policy combines product, profile, organization, repository and task. The schema, the merge rules and the error codes are in [`docs/politicas.md`](docs/politicas.md) (in Spanish).
@@ -130,6 +155,7 @@ The effective policy combines product, profile, organization, repository and tas
 - No MCP server is loaded, even if the policy allows it. The only exception is the shell's own local server, used for permissions and questions.
 - The shell and `start` need an interactive terminal.
 - Memory search compares words, not meanings.
+- Work without a task is not reviewed, and `client-ai` does not block commits.
 
 ## Development
 

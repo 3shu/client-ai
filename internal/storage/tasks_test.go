@@ -8,12 +8,13 @@ import (
 	"time"
 
 	"github.com/3shu/client-ai/internal/orchestrator"
+	"github.com/3shu/client-ai/internal/review"
 )
 
 // newTask creates a task whose document is its text, or text-2 if taken.
 func newTask(t *testing.T, s *Store, scope, project, text string) Task {
 	t.Helper()
-	x, err := s.CreateTask(context.Background(), scope, project, text, orchestrator.Medium, "main", noon, func(taken func(string) bool) string {
+	x, err := s.CreateTask(context.Background(), scope, project, text, orchestrator.Medium, "main", "base", noon, func(taken func(string) bool) string {
 		if taken(text) {
 			return text + "-2"
 		}
@@ -78,7 +79,7 @@ func TestTaskIsolation(t *testing.T) {
 		}
 		for name, err := range map[string]error{
 			"check": s.AddCheck(ctx, o[0], o[1], x.ID, passed("tree")),
-			"close": s.CloseTask(ctx, o[0], o[1], x.ID, noon, "tree", false),
+			"close": s.CloseTask(ctx, o[0], o[1], x.ID, noon, Closing{Tree: "tree"}),
 			"drop":  s.DropTask(ctx, o[0], o[1], x.ID, noon),
 			"leave": s.LeaveTask(ctx, o[0], o[1], x.ID, "other", noon),
 			"session": s.BeginSession(ctx, Session{ID: "s-" + o[0] + o[1], Project: o[1], Scope: o[0], Instance: "i", Model: "m", PolicyHash: "h",
@@ -195,7 +196,10 @@ func TestCloseTask(t *testing.T) {
 			if before.Check.Valid(tt.tree, tt.tests) != tt.want {
 				t.Errorf("Valid = %v", !tt.want)
 			}
-			err = s.CloseTask(ctx, "acme", "api", x.ID, noon, tt.tree, tt.tests)
+			if _, err := s.AddReview(ctx, "acme", "api", x.ID, Review{Level: review.One, Tree: "now", At: noon}); err != nil {
+				t.Fatal(err)
+			}
+			err = s.CloseTask(ctx, "acme", "api", x.ID, noon, Closing{Tree: tt.tree, TestsRequired: tt.tests, ReviewMinimum: "low"})
 			after, _ := s.Task(ctx, "acme", "api", x.ID)
 			if (err == nil) != tt.want || (after.State == TaskClosed) != tt.want {
 				t.Errorf("err = %v, state = %s", err, after.State)

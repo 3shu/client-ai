@@ -250,7 +250,7 @@ func TestConversationAsks(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	c := NewConversation(t.Context(), core.ClaudeInstance{Executable: testenv.FakeClaude()}, dir, StreamArgs(settings, mcp, "sonnet", ""))
+	c := NewConversation(t.Context(), core.ClaudeInstance{Executable: testenv.FakeClaude()}, dir, StreamArgs(settings, mcp, "sonnet", "", ""))
 	defer c.Close()
 
 	for _, yes := range []bool{true, false} {

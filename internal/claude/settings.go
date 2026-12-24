@@ -218,10 +218,10 @@ func Translate(s Session) Settings {
 	}
 	grant(deny, "mcp__*")     // the only server is the one of the shell, which is not for Claude
 	grant(deny, "ListAgents") // the other sessions may be of another scope
-	// Only a person approves a memory or verifies a task. A script can hide the
+	// Only a person approves a memory, or verifies or reviews a task. A script can hide the
 	// command: these rules come with the sandbox and with the terminal the
 	// commands require.
-	for _, c := range []string{"client-ai memory", "client-ai.exe memory", "client-ai workflow", "client-ai.exe workflow"} {
+	for _, c := range []string{"client-ai memory", "client-ai.exe memory", "client-ai workflow", "client-ai.exe workflow", "client-ai review", "client-ai.exe review"} {
 		grant(deny, commandRules(c)...)
 		grant(deny, commandRules(c+" *")...)
 	}
@@ -333,10 +333,13 @@ func ModelAllowed(model string, allowed []string) bool {
 }
 
 // Args are the arguments of a session. Personal settings are left out; the
-// ones of the repository stay. agents is the value of --agents and task the
-// first message; both may be empty.
-func Args(settingsFile, model, agents, task string) []string {
+// ones of the repository stay. plugin is the folder with the skills, agents the
+// value of --agents and task the first message; the three may be empty.
+func Args(settingsFile, model, plugin, agents, task string) []string {
 	args := []string{"--setting-sources", "project,local", "--settings", settingsFile, "--model", model, "--strict-mcp-config"}
+	if plugin != "" {
+		args = append(args, "--plugin-dir", plugin)
+	}
 	if agents != "" {
 		args = append(args, "--agents", agents)
 	}

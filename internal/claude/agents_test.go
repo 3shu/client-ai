@@ -67,12 +67,12 @@ func TestAgents(t *testing.T) {
 }
 
 func TestArgs(t *testing.T) {
-	plain := Args("s.json", "sonnet", "", "")
+	plain := Args("s.json", "sonnet", "", "", "")
 	if strings.Contains(strings.Join(plain, " "), "--agents") || slices.Contains(plain, "--") {
 		t.Errorf("args = %q", plain)
 	}
 	// The task goes last and after --, so that it is never read as an option.
-	got := Args("s.json", "opus", "{}", "--help me")
+	got := Args("s.json", "opus", "", "{}", "--help me")
 	if n := len(got); !slices.Equal(got[n-4:], []string{"--agents", "{}", "--", "--help me"}) {
 		t.Errorf("args = %q", got)
 	}

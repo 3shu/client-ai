@@ -7,12 +7,14 @@ import (
 	"fmt"
 	"io"
 	"os/signal"
+	"slices"
 	"syscall"
 
 	"github.com/3shu/client-ai/internal/claude"
 	"github.com/3shu/client-ai/internal/i18n"
 	"github.com/3shu/client-ai/internal/session"
 	"github.com/3shu/client-ai/internal/shell"
+	"github.com/3shu/client-ai/internal/workflow"
 )
 
 // runShell asks what is missing and opens the shell, one session after another.
@@ -51,13 +53,13 @@ func shellSession(ctx context.Context, d Deps, screen io.Reader, out, errOut io.
 	var notice bytes.Buffer // the screen would cover it
 	s.print(ctx, &notice, &notice)
 
-	c := claude.NewConversation(ctx, s.inst, s.root, claude.StreamArgs(s.settingsFile, s.mcpFile, s.model, claude.Agents(s.eff)))
+	c := claude.NewConversation(ctx, s.inst, s.root, claude.StreamArgs(s.settingsFile, s.mcpFile, s.model, s.plugin, claude.Agents(s.eff)))
 	next, runErr := shell.Shell{Title: s.project.ID, Model: s.model, Notice: notice.String(), First: s.first,
 		Events: c.Events(), Requests: s.asker.Requests(), Send: c.Send, Interrupt: c.Interrupt,
 		Status: func() []shell.Row { return s.status(ctx) },
 		Tasks: func() (string, error) {
 			var list bytes.Buffer
-			err := listTasks(ctx, nil, &list, s.store, s.project, s.eff, s.root)
+			err := listTasks(ctx, s.work(d, &list))
 			return list.String(), err
 		},
 		Open: func(n shell.Next) error { return s.canOpen(ctx, n) }}.Run(window, screen, out)
@@ -69,7 +71,13 @@ func shellSession(ctx context.Context, d Deps, screen io.Reader, out, errOut io.
 	if runErr != nil {
 		code = -1
 	}
-	s.finish(ctx, d, out, errOut, code, runErr)
+	if s.finish(ctx, d, out, errOut, code, runErr) {
+		if next != (shell.Next{}) { // the person had already asked for another task
+			fmt.Fprintf(out, i18n.T("The findings of task #%d wait for you to resume it.\n", "Los hallazgos de la tarea #%d esperan a que la retomes.\n"), s.task.ID)
+		} else {
+			next.Resume = s.task.ID
+		}
+	}
 	if runErr != nil {
 		return next, fmt.Errorf(i18n.T("the shell failed; client-ai start still works: %w", "el shell falló; client-ai start sigue funcionando: %w"), runErr)
 	}
@@ -132,7 +140,7 @@ func (s *preparedSession) status(ctx context.Context) []shell.Row {
 			memory += fmt.Sprintf(i18n.T(", %d to review", ", %d por revisar"), candidates)
 		}
 	}
-	return []shell.Row{
+	rows := []shell.Row{
 		{Label: i18n.T("Folder", "Carpeta"), Value: s.st.display(s.root)},
 		{Label: i18n.T("Branch", "Rama"), Value: branch},
 		{Label: i18n.T("Changes", "Cambios"), Value: changes},
@@ -141,4 +149,16 @@ func (s *preparedSession) status(ctx context.Context) []shell.Row {
 		{Label: i18n.T("Agents", "Agentes"), Value: agents},
 		{Label: i18n.T("Memory", "Memoria"), Value: memory},
 	}
+	if s.task.ID != 0 {
+		// The risk of the task may have gone up in this session.
+		value := unknown
+		t, err := s.store.Task(ctx, s.project.Scope(), s.project.ID, s.task.ID)
+		if tree, treeErr := workflow.Fingerprint(ctx, s.root); err == nil && treeErr == nil {
+			if value = reviewText(t, tree, reviewMinimum(s.eff)); value == "" {
+				value = i18n.T("not needed", "no hace falta")
+			}
+		}
+		rows = slices.Insert(rows, 5, shell.Row{Label: i18n.T("Review", "Revisión"), Value: value})
+	}
+	return rows
 }

@@ -34,9 +34,19 @@ func git(ctx context.Context, root string, env []string, args ...string) (string
 // have with everything pending committed, without .client-ai. It is the same
 // before and after the commit. Ignored files are not seen. It works on a copy
 // of the index and a folder of objects of its own, so .git does not change.
-func Fingerprint(ctx context.Context, root string) (string, error) {
-	fail := func(err error) (string, error) {
-		return "", fmt.Errorf(i18n.T("the fingerprint of the code could not be calculated: %w", "no se pudo calcular la huella del código: %w"), err)
+func Fingerprint(ctx context.Context, root string) (tree string, err error) {
+	err = withTree(ctx, root, func(t string, _ []string) error {
+		tree = t
+		return nil
+	})
+	return tree, err
+}
+
+// withTree calls f with the fingerprint and the environment in which Git can
+// read that tree, which is gone when f returns.
+func withTree(ctx context.Context, root string, f func(tree string, env []string) error) error {
+	fail := func(err error) error {
+		return fmt.Errorf(i18n.T("the fingerprint of the code could not be calculated: %w", "no se pudo calcular la huella del código: %w"), err)
 	}
 	paths, err := git(ctx, root, nil, "rev-parse", "--path-format=absolute", "--git-path", "index", "--git-path", "objects")
 	if err != nil {
@@ -74,7 +84,7 @@ func Fingerprint(ctx context.Context, root string) (string, error) {
 			return fail(err)
 		}
 	}
-	return tree, nil
+	return f(tree, env)
 }
 
 // copyIndex keeps the time of the index: Git compares it with the ones of the

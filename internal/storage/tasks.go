@@ -9,6 +9,7 @@ import (
 
 	"github.com/3shu/client-ai/internal/i18n"
 	"github.com/3shu/client-ai/internal/orchestrator"
+	"github.com/3shu/client-ai/internal/review"
 )
 
 // As with the memories, every function takes the scope and the project and
@@ -32,7 +33,9 @@ type Task struct {
 	Branch   string               // of its last session; empty is a detached HEAD
 	Document string               // relative to the repository; empty if it has none
 	UsedAt   time.Time
-	Check    *Check // the last one, or nil
+	Base     *string // commit where its change begins, "" before the first one; nil if it is unknown
+	Check    *Check  // the last one, or nil
+	Review   *Review // the last one, or nil
 }
 
 // Check is what a person did to verify a task.
@@ -52,14 +55,22 @@ func (c *Check) Valid(tree string, testsRequired bool) bool {
 	return c != nil && c.ExitCode == 0 && tree != "" && c.Tree == tree && !(c.Manual && testsRequired)
 }
 
+// Closing is what a task needs to be closed with the present code.
+type Closing struct {
+	Tree          string // fingerprint of the code
+	TestsRequired bool   // quality.tests_required
+	ReviewMinimum string // quality.review_minimum
+	Approved      bool   // a person has just approved the change
+}
+
 // ErrNoTask means the project has no task with that number.
 var ErrNoTask error = i18n.Error{En: "there is no task with that number in this project", Es: "no hay una tarea con ese número en este proyecto"}
 
 // CreateTask stores a new task. document chooses its document, given which
 // ones other tasks of the project already have.
-func (s *Store) CreateTask(ctx context.Context, scope, project, text string, p orchestrator.Profile, branch string, at time.Time,
+func (s *Store) CreateTask(ctx context.Context, scope, project, text string, p orchestrator.Profile, branch, base string, at time.Time,
 	document func(taken func(string) bool) string) (Task, error) {
-	x := Task{Text: text, State: TaskOpen, Profile: p, Branch: branch, UsedAt: at}
+	x := Task{Text: text, State: TaskOpen, Profile: p, Branch: branch, Base: &base, UsedAt: at}
 	err := s.inTx(ctx, i18n.T("save the task", "guardar la tarea"), func(tx *sql.Tx) error {
 		var failed error
 		x.Document = document(func(path string) bool {
@@ -71,13 +82,13 @@ func (s *Store) CreateTask(ctx context.Context, scope, project, text string, p o
 		if failed != nil {
 			return failed
 		}
-		return tx.QueryRowContext(ctx, `INSERT INTO tasks (scope, project_id, text, profile, branch, document, created_at, used_at)
-			VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?7) RETURNING id`, scope, project, text, int(p), branch, x.Document, stamp(at)).Scan(&x.ID)
+		return tx.QueryRowContext(ctx, `INSERT INTO tasks (scope, project_id, text, profile, branch, document, created_at, used_at, base)
+			VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?7, ?8) RETURNING id`, scope, project, text, int(p), branch, x.Document, stamp(at), base).Scan(&x.ID)
 	})
 	return x, err
 }
 
-const selectTasks = `SELECT t.id, t.text, t.state, t.profile, t.branch, t.document, t.used_at,
+const selectTasks = `SELECT t.id, t.text, t.state, t.profile, t.branch, t.document, t.used_at, t.base,
 		c.kind, c.text, c.exit_code, c.duration_ms, c.head, c.tree, c.created_at
 	FROM tasks t LEFT JOIN task_checks c ON c.id = (SELECT max(id) FROM task_checks WHERE task_id = t.id)
 	WHERE t.scope = ? AND t.project_id = ?`
@@ -117,13 +128,16 @@ func (s *Store) tasks(ctx context.Context, q querier, query string, args ...any)
 	for rows.Next() {
 		var x Task
 		var used string
-		var kind, text, head, tree, at sql.NullString
+		var base, kind, text, head, tree, at sql.NullString
 		var code, ms sql.NullInt64
-		if err := rows.Scan(&x.ID, &x.Text, &x.State, &x.Profile, &x.Branch, &x.Document, &used, &kind, &text, &code, &ms, &head, &tree, &at); err != nil {
+		if err := rows.Scan(&x.ID, &x.Text, &x.State, &x.Profile, &x.Branch, &x.Document, &used, &base, &kind, &text, &code, &ms, &head, &tree, &at); err != nil {
 			return nil, err
 		}
 		if x.UsedAt, err = time.Parse(time.RFC3339, used); err != nil {
 			return nil, err
+		}
+		if base.Valid {
+			x.Base = &base.String
 		}
 		if kind.Valid {
 			x.Check = &Check{Manual: kind.String == "manual", Text: text.String, ExitCode: int(code.Int64),
@@ -134,7 +148,15 @@ func (s *Store) tasks(ctx context.Context, q querier, query string, args ...any)
 		}
 		out = append(out, x)
 	}
-	return out, rows.Err()
+	if err := errors.Join(rows.Err(), rows.Close()); err != nil {
+		return nil, err
+	}
+	for i := range out {
+		if out[i].Review, err = lastReview(ctx, q, out[i].ID); err != nil {
+			return nil, err
+		}
+	}
+	return out, nil
 }
 
 // ofOpenTask selects one open task of a project.
@@ -170,9 +192,9 @@ func (s *Store) AddCheck(ctx context.Context, scope, project string, id int64, c
 	})
 }
 
-// CloseTask closes a task only if its last check is valid for the code whose
-// fingerprint is tree.
-func (s *Store) CloseTask(ctx context.Context, scope, project string, id int64, at time.Time, tree string, testsRequired bool) error {
+// CloseTask closes a task only if its last check and, if its risk needs one,
+// its last review are valid for the present code. Nothing else closes a task.
+func (s *Store) CloseTask(ctx context.Context, scope, project string, id int64, at time.Time, c Closing) error {
 	return s.inTx(ctx, i18n.T("close the task", "cerrar la tarea"), func(tx *sql.Tx) error {
 		l, err := s.tasks(ctx, tx, selectTasks+` AND t.id = ?`, scope, project, id)
 		if err != nil {
@@ -181,10 +203,21 @@ func (s *Store) CloseTask(ctx context.Context, scope, project string, id int64, 
 		if len(l) == 0 {
 			return ErrNoTask
 		}
-		if !l[0].Check.Valid(tree, testsRequired) {
+		if !l[0].Check.Valid(c.Tree, c.TestsRequired) {
 			return errors.New(i18n.T("it has no current verification of the present code", "no tiene una verificación vigente del código actual"))
 		}
-		return openTask(tx.ExecContext(ctx, `UPDATE tasks SET state = 'closed', ended_at = ?`+ofOpenTask, stamp(at), id, scope, project))
+		need := review.Needed(l[0].Profile, c.ReviewMinimum)
+		if !l[0].Review.Valid(c.Tree, need) {
+			return errors.New(i18n.T("it has no current review of the present code, or its findings are pending", "no tiene una revisión vigente del código actual, o sus hallazgos están pendientes"))
+		}
+		var approved any
+		if need == review.Both {
+			if !c.Approved {
+				return errors.New(i18n.T("a change of high risk needs the approval of a person", "un cambio de riesgo alto necesita la aprobación de una persona"))
+			}
+			approved = stamp(at)
+		}
+		return openTask(tx.ExecContext(ctx, `UPDATE tasks SET state = 'closed', ended_at = ?, approved_at = ?`+ofOpenTask, stamp(at), approved, id, scope, project))
 	})
 }
 

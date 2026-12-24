@@ -29,7 +29,7 @@ func TestConversationOfASession(t *testing.T) {
 		t.Fatalf("%v\n%s", err, errOut.String())
 	}
 	defer s.close()
-	c := claude.NewConversation(ctx, s.inst, s.root, claude.StreamArgs(s.settingsFile, s.mcpFile, s.model, claude.Agents(s.eff)))
+	c := claude.NewConversation(ctx, s.inst, s.root, claude.StreamArgs(s.settingsFile, s.mcpFile, s.model, s.plugin, claude.Agents(s.eff)))
 	defer c.Close()
 	send := func(text string) {
 		t.Helper()

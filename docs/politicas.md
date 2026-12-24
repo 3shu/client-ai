@@ -113,6 +113,7 @@ Se puede definir en las capas 2, 3, 4 y 5.
   - `start` se detiene (`CFG-003`) si una coincide con un proyecto registrado, `~/.client-ai`, una instancia, la carpeta personal entera o un lugar con credenciales. Si no existe, no se abre y se avisa.
   - Conviene indicar la caché exacta. Una carpeta con programas, como `~/go/bin`, dejaría que un comando modificara lo que después se ejecuta fuera del sandbox.
 - Si se usan patrones en `network.allowed_hosts`, un host pasa solo cuando lo admiten todas las capas que definen la lista. La lista no incluye el tráfico propio de Claude Code hacia el modelo.
+- `quality.review_minimum` fija la revisión mínima para cerrar una tarea: `low`, solo las pruebas; `medium`, además un Reviewer; `high`, un Reviewer, un Security Reviewer y la aprobación de una persona. El riesgo de la tarea puede exigir más, nunca menos.
 - Los pasos válidos son `explore`, `diagnose`, `proposal`, `specification`, `design`, `tasks`, `plan`, `implement`, `apply` y `verify`. Se ejecutan en el orden del workflow, no en el de la lista.
 
 ### `preferences`: gana lo más específico

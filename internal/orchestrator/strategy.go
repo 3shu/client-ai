@@ -8,18 +8,23 @@ import (
 )
 
 // Strategy tells Claude how to use the subagents. It advises; the settings
-// and the hooks are what limit.
-func (l Limits) Strategy() string {
+// and the hooks are what limit. A session with a task needs no review at the
+// end: client-ai has it reviewed apart before it is closed.
+func (l Limits) Strategy(task bool) string {
 	if l.Disabled {
 		return "\nStrategy: work without subagents; this session does not allow them.\n"
+	}
+	review := "treat it as riskier: ask for a review. With high or critical risk, always ask for a Reviewer at the end, and for a Security Reviewer if it touches security or data. The first of each does not spend budget."
+	if task {
+		review = "say so. Before the task is closed, client-ai has the change reviewed in a separate session: do not ask for a review only because you finished."
 	}
 	var b strings.Builder
 	b.WriteString(`
 Strategy:
 - Work without subagents by default. Delegate only if the research does not fit in your context, if there are independent units or if independent verification is needed, and say which is the reason. The number of files is not a reason.
 - Use the ` + agentPrefix + `* agents. In parallel they may only read: there is a single Implementer at a time, and you do not edit the same files while it works.
-- Pass documents by their path, without paraphrasing them.
-- Each request carries a risk profile calculated with simple rules. If you see more risk, treat it as riskier: ask for a review. With high or critical risk, always ask for a Reviewer at the end, and for a Security Reviewer if it touches security or data. The first of each does not spend budget.
+- Pass documents by their path and skills by their exact name, without paraphrasing them.
+- Each request carries a risk profile calculated with simple rules. If you see more risk, ` + review + `
 - Go on with the authorized work. Stop only for a human decision, a denial or a limit.
 - To use in a role a model above its own, add to its instructions a line "` + reasonLabel + ` …".
 Model of each role:`)

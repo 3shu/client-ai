@@ -37,6 +37,7 @@ type Invocation struct {
 	Dir                string   `json:"dir"`
 	Settings           string   `json:"settings"` // content of the --settings file
 	Context            string   `json:"context"`  // what the SessionStart hooks printed
+	Request            string   `json:"request"`  // what a review received
 	Hooks              []string `json:"hooks"`    // what each later hook printed
 }
 

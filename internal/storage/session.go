@@ -31,6 +31,8 @@ const (
 	AuditSessionEnd      = "session_end"
 	AuditRemoteConfirmed = "remote_confirmed" // the user accepted an ID-201
 	AuditClassified      = "task_classified"
+	AuditReviewStart     = "review_start" // of one reviewer, whose session it is
+	AuditReviewEnd       = "review_end"
 )
 
 // Event is one row of the audit log. Detail must not contain secrets.
@@ -60,8 +62,8 @@ func (s *Store) BeginSession(ctx context.Context, x Session, events ...Event) er
 	})
 }
 
-// EndSession closes a session that is still open.
-func (s *Store) EndSession(ctx context.Context, id string, at time.Time, exitCode int) error {
+// EndSession closes a session that is still open, after its last events.
+func (s *Store) EndSession(ctx context.Context, id string, at time.Time, exitCode int, events ...Event) error {
 	return s.inTx(ctx, i18n.T("close session ", "cerrar la sesión ")+id, func(tx *sql.Tx) error {
 		res, err := tx.ExecContext(ctx, `UPDATE sessions SET ended_at = ?, exit_code = ? WHERE id = ? AND ended_at IS NULL`, stamp(at), exitCode, id)
 		if err != nil {
@@ -70,7 +72,12 @@ func (s *Store) EndSession(ctx context.Context, id string, at time.Time, exitCod
 		if n, err := res.RowsAffected(); err != nil || n != 1 {
 			return errors.Join(errors.New(i18n.T("there is no open session with that id", "no hay una sesión abierta con ese id")), err)
 		}
-		return audit(ctx, tx, id, at, Event{AuditSessionEnd, map[string]int{"exit_code": exitCode}})
+		for _, e := range append(events, Event{AuditSessionEnd, map[string]int{"exit_code": exitCode}}) {
+			if err := audit(ctx, tx, id, at, e); err != nil {
+				return err
+			}
+		}
+		return nil
 	})
 }
 
