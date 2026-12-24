@@ -256,8 +256,10 @@ func TestFirstMessage(t *testing.T) {
 // Send may take long, and the messages must not change places.
 func TestMessagesKeepTheirOrder(t *testing.T) {
 	d := start(t, "")
+	arrive := make(chan bool)
+	d.m.Send = func(s string) error { d.sent <- s; <-arrive; return nil }
 	d.keys("one", "enter", "two", "enter")
-	if got := d.message(); got != "one" {
+	if got := <-d.sent; got != "one" {
 		t.Fatalf("sent %q", got)
 	}
 	select {
@@ -265,6 +267,7 @@ func TestMessagesKeepTheirOrder(t *testing.T) {
 		t.Fatalf("%q did not wait", got)
 	case <-time.After(20 * time.Millisecond):
 	}
+	close(arrive)
 	d.until("two", func() bool { return len(d.sent) == 1 })
 }
 
