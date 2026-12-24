@@ -120,6 +120,22 @@ func launchAgent(ctx context.Context, tx *sql.Tx, session string, at time.Time, 
 		toolUse, agentID, run.Agent, run.Model, run.Escalated, run.Reason, stamp(at), session))
 }
 
+// RequestCounts returns the profile in force and what the current request has
+// launched.
+func (s *Store) RequestCounts(ctx context.Context, session string) (orchestrator.Counts, error) {
+	var c orchestrator.Counts
+	err := s.inTx(ctx, "leer los subagentes", func(tx *sql.Tx) error {
+		var request int
+		err := tx.QueryRowContext(ctx, `SELECT profile, request FROM sessions WHERE id = ?`, session).Scan(&c.Profile, &request)
+		if err != nil {
+			return err
+		}
+		c.Runs, err = runs(ctx, tx, `session_id = ? AND request = ?`, session, request)
+		return err
+	})
+	return c, err
+}
+
 // runs leaves out the launches Claude Code rejected.
 func runs(ctx context.Context, tx *sql.Tx, where string, args ...any) ([]orchestrator.Run, error) {
 	rows, err := tx.QueryContext(ctx, `SELECT agent, requested_model, escalated, reason FROM agent_runs

@@ -219,6 +219,16 @@ func ReadGit(ctx context.Context, root, start string) GitState {
 	return g
 }
 
+// Changes returns how many files are changed and not committed. A new folder
+// counts as one.
+func Changes(ctx context.Context, root string) (int, error) {
+	out, err := git(ctx, root, "status", "--porcelain")
+	if err != nil || out == "" {
+		return 0, err
+	}
+	return strings.Count(out, "\n") + 1, nil
+}
+
 func lines(out string, err error) []string {
 	if err != nil || out == "" {
 		return nil

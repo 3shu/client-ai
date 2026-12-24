@@ -1,15 +1,18 @@
 // Package shell is the screen of client-ai: a conversation with Claude Code,
-// the box to write in, and the permissions and questions. It decides nothing:
+// the box to write in, the permissions and questions, and a panel of status. It decides nothing:
 // it shows what it receives and returns what the person answers.
 package shell
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
+	"unicode"
 
 	"charm.land/bubbles/v2/textarea"
 	"charm.land/bubbles/v2/viewport"
@@ -23,20 +26,35 @@ import (
 // Shell is what the screen needs from a session.
 type Shell struct {
 	Title    string
+	Model    string // until Claude Code says which one it uses
 	Notice   string // shown before the conversation
 	First    string // message that opens the conversation, or ""
 	Events   <-chan claude.Event
 	Requests <-chan *claude.Request
-	// Both may take long.
+	// All of these may take long, and may still be running when Run returns.
 	Send      func(string) error
 	Interrupt func() error
+	Status    func() []Row           // what the panel shows, besides the conversation
+	Tasks     func() (string, error) // the open ones
+	Open      func(Next) error       // why a session cannot open with a task, or nil
 }
 
-// Run shows the screen until the person leaves. If Claude was working, it is
-// interrupted. in and out must be the terminal itself, not a wrapper.
-func (s Shell) Run(ctx context.Context, in io.Reader, out io.Writer) error {
-	_, err := tea.NewProgram(newModel(s), tea.WithContext(ctx), tea.WithInput(in), tea.WithOutput(out)).Run()
-	return err
+// Next is the session to open after this one: with a new task or with the
+// number of an open one. The zero value is none.
+type Next struct {
+	Task   string
+	Resume int64
+}
+
+// Run shows the screen until the person leaves or asks for another session. If
+// Claude was working, it is interrupted. in and out must be the terminal
+// itself, not a wrapper.
+func (s Shell) Run(ctx context.Context, in io.Reader, out io.Writer) (Next, error) {
+	m := newModel(s)
+	if _, err := tea.NewProgram(m, tea.WithContext(ctx), tea.WithInput(in), tea.WithOutput(out)).Run(); err != nil {
+		return Next{}, err
+	}
+	return m.next, nil
 }
 
 // quiet is how long the keyboard must rest before a request accepts a key, so
@@ -73,6 +91,15 @@ type (
 		err  error
 	}
 	stoppedMsg struct{ err error }
+	tasksMsg   struct {
+		text string
+		err  error
+	}
+	openMsg struct {
+		next    Next
+		written string
+		err     error
+	}
 )
 
 type model struct {
@@ -91,6 +118,13 @@ type model struct {
 	stopping bool   // Interrupt has not returned
 	quitting bool   // it leaves when Interrupt returns
 	leaving  bool   // the last key was ctrl+c
+	next     Next   // what opens when it leaves
+
+	// The panel.
+	rows              []Row
+	refreshing, stale bool // it is being read; it changed meanwhile
+	tokens, window    int
+	cost, earlier     float64 // of this process and of the ones before
 
 	sending bool // one at a time, to keep their order
 	outbox  []string
@@ -120,7 +154,7 @@ func newModel(s Shell) *model {
 }
 
 func (m *model) Init() tea.Cmd {
-	cmds := []tea.Cmd{textarea.Blink, m.nextEvent(), m.nextRequest()}
+	cmds := []tea.Cmd{textarea.Blink, m.nextEvent(), m.nextRequest(), m.refresh()}
 	if m.First != "" {
 		cmds = append(cmds, m.say(m.First))
 	}
@@ -162,6 +196,27 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case eventMsg:
 		m.event(claude.Event(msg))
 		cmd = m.nextEvent()
+		switch msg.Kind {
+		case claude.EventResult, claude.EventInterrupted, claude.EventExit:
+			cmd = tea.Batch(cmd, m.refresh())
+		case claude.EventToolResult:
+			if m.agents { // how many there are may have changed
+				cmd = tea.Batch(cmd, m.refresh())
+			}
+		}
+	case statusMsg:
+		m.rows, m.refreshing = msg, false
+		if m.stale {
+			cmd = m.refresh()
+		}
+	case tasksMsg:
+		if msg.err != nil {
+			m.add(entry{kind: problem, text: msg.err.Error()})
+		} else {
+			m.add(entry{kind: note, text: strings.TrimSpace(msg.text)})
+		}
+	case openMsg:
+		cmd = m.open(msg)
 	case requestMsg:
 		r := (*claude.Request)(msg)
 		m.requests = append(m.requests, r)
@@ -247,16 +302,62 @@ func (m *model) submit() tea.Cmd {
 		return nil
 	}
 	m.input.Reset()
+	name, rest := text, ""
+	if i := strings.IndexFunc(text, unicode.IsSpace); i > 0 {
+		name, rest = text[:i], strings.TrimSpace(text[i:])
+	}
+	refuse := func(why string) tea.Cmd {
+		m.add(entry{kind: problem, text: why})
+		m.giveBack(text)
+		return nil
+	}
+	switch name {
+	case "/task", "/tarea":
+		if rest == "" {
+			return refuse(i18n.T("Describe the task: /task <text>", "Describe la tarea: /tarea <texto>"))
+		}
+		return m.check(Next{Task: rest}, text)
+	case "/resume", "/retomar":
+		id, err := strconv.ParseInt(strings.TrimPrefix(rest, "#"), 10, 64)
+		if err != nil || id < 1 {
+			return refuse(i18n.T("Give the number of a task: /resume <n>. /tasks lists them.", "Indica el número de una tarea: /retomar <n>. /tareas las muestra."))
+		}
+		return m.check(Next{Resume: id}, text)
+	}
 	switch text {
 	case "/exit", "/salir":
 		return m.leave()
+	case "/tasks", "/tareas":
+		return func() tea.Msg {
+			list, err := m.Tasks()
+			return tasksMsg{list, err}
+		}
 	case "/help", "/ayuda":
 		m.add(entry{kind: note, text: i18n.T(
-			"Enter sends; Ctrl+J starts a new line.\nEsc interrupts Claude; the conversation goes on.\nPgUp and PgDn move through the conversation.\n/exit closes client-ai.\nThe other commands that start with / go to Claude Code.",
-			"Enter envía; Ctrl+J empieza otra línea.\nEsc interrumpe a Claude; la conversación sigue.\nRePág y AvPág recorren la conversación.\n/salir cierra client-ai.\nLos demás comandos que empiezan por / van a Claude Code.")})
+			"Enter sends; Ctrl+J starts a new line.\nEsc interrupts Claude; the conversation goes on.\nPgUp and PgDn move through the conversation.\n/task <text> creates a task, /tasks lists the open ones and /resume <n> resumes one. Creating or resuming one opens another conversation.\n/exit closes client-ai.\nThe other commands that start with / go to Claude Code.",
+			"Enter envía; Ctrl+J empieza otra línea.\nEsc interrumpe a Claude; la conversación sigue.\nRePág y AvPág recorren la conversación.\n/tarea <texto> crea una tarea, /tareas muestra las abiertas y /retomar <n> retoma una. Crear o retomar una abre otra conversación.\n/salir cierra client-ai.\nLos demás comandos que empiezan por / van a Claude Code.")})
 		return nil
 	}
 	return m.say(text)
+}
+
+func (m *model) check(n Next, written string) tea.Cmd {
+	return func() tea.Msg { return openMsg{n, written, m.Open(n)} }
+}
+
+// open leaves this session for another, unless there is a reason not to.
+func (m *model) open(msg openMsg) tea.Cmd {
+	if msg.err == nil && m.busy() {
+		msg.err = errors.New(i18n.T("Claude is working. Wait, or press Esc to interrupt it, and try again.", "Claude está trabajando. Espera, o pulsa Esc para interrumpirlo, y vuelve a intentarlo."))
+	}
+	if msg.err != nil {
+		m.add(entry{kind: problem, text: msg.err.Error()})
+		m.giveBack(msg.written)
+		return nil
+	}
+	cmd := m.leave()
+	m.next = msg.next
+	return cmd
 }
 
 func (m *model) say(text string) tea.Cmd {
@@ -301,7 +402,7 @@ func (m *model) interrupt() tea.Cmd {
 }
 
 func (m *model) leave() tea.Cmd {
-	m.quitting = true
+	m.quitting, m.next = true, Next{}
 	if m.stopping {
 		return nil
 	}
@@ -312,6 +413,7 @@ func (m *model) leave() tea.Cmd {
 }
 
 func (m *model) event(e claude.Event) {
+	m.usage(e)
 	switch e.Kind {
 	case claude.EventTurn:
 		m.working, m.waiting, m.queued, m.spoke = true, "", false, false
@@ -411,8 +513,8 @@ func (m *model) showRequest() {
 		return
 	}
 	text := requestText(m.requests[0], m.question())
-	lines := hardwrap(text, m.width-2)
-	m.ask.SetWidth(m.width - 2)
+	lines := hardwrap(text, m.columns()-2)
+	m.ask.SetWidth(m.columns() - 2)
 	m.ask.SetHeight(min(len(lines), max(1, (m.height-fixedLines-askLines)*2/3)))
 	m.ask.SetContentLines(lines)
 	m.ask.GotoTop()
@@ -501,26 +603,26 @@ func (m *model) layout() {
 	if m.question() != nil && m.armed {
 		m.input.Placeholder = i18n.T("a number, or your own answer", "un número, o tu propia respuesta")
 	}
-	m.input.SetWidth(m.width - 2)
+	m.input.SetWidth(m.columns() - 2)
 	height := m.height - fixedLines
 	if len(m.requests) > 0 {
 		height -= m.ask.Height() + askLines
 		m.seen = m.seen || m.ask.AtBottom()
 	}
 	bottom := m.log.AtBottom()
-	m.log.SetWidth(m.width)
+	m.log.SetWidth(m.columns())
 	m.log.SetHeight(height)
 	// ponytail: joins every line on each event; keep only the last ones if a
 	// very long conversation feels slow.
 	var lines []string
 	for _, e := range m.entries {
 		if e.lines == nil {
-			e.lines = e.render(m.width)
+			e.lines = e.render(m.columns())
 		}
 		lines = append(lines, e.lines...)
 	}
 	if m.live != "" {
-		lines = append(lines, (&entry{kind: said, text: m.live}).render(m.width)...)
+		lines = append(lines, (&entry{kind: said, text: m.live}).render(m.columns())...)
 	}
 	m.log.SetContentLines(lines)
 	if bottom {
@@ -537,14 +639,18 @@ func (m *model) View() tea.View {
 		}
 		return v
 	}
-	parts := []string{bold.Render(cut("CLIENT SHELL · "+clean(m.Title), m.width)), m.log.View()}
+	columns := m.columns()
+	parts := []string{bold.Render(cut("CLIENT SHELL · "+clean(m.Title), columns)), m.log.View()}
 	if len(m.requests) > 0 {
-		inner := m.width - 2
+		inner := columns - 2
 		title, hint := m.requestLines()
-		parts = append(parts, asking.Width(m.width).Render(bold.Render(cut(title, inner))+"\n"+m.ask.View()+"\n"+dim.Render(cut(hint, inner))))
+		parts = append(parts, asking.Width(columns).Render(bold.Render(cut(title, inner))+"\n"+m.ask.View()+"\n"+dim.Render(cut(hint, inner))))
 	}
-	parts = append(parts, dim.Render(cut(m.status(), m.width)), frame.Width(m.width).Render(m.input.View()))
+	parts = append(parts, dim.Render(cut(m.status(), columns)), frame.Width(columns).Render(m.input.View()))
 	v.Content = strings.Join(parts, "\n")
+	if columns < m.width {
+		v.Content = lipgloss.JoinHorizontal(lipgloss.Top, v.Content, m.panel())
+	}
 	return v
 }
 

@@ -38,6 +38,9 @@ type Counts struct {
 	Implementing bool // an Implementer is still working, from any request
 }
 
+// Spent is how much of the budget is used.
+func (c Counts) Spent() int { return spent(c.Runs) }
+
 const reasonLabel = "Reason for escalation:"
 
 // Claude may translate the label in a conversation in Spanish.

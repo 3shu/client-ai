@@ -84,13 +84,13 @@ const maxTask = 8000 // bytes; Windows limits the whole command line to 32 KiB
 func checkTask(task string) error {
 	switch {
 	case strings.TrimSpace(task) == "":
-		return errors.New("--task está vacía: describe la tarea o quita la opción")
+		return errors.New("la tarea está vacía: descríbela")
 	case len(task) > maxTask:
-		return fmt.Errorf("--task admite hasta %d bytes: guarda el detalle en un archivo del repositorio e indica su ruta", maxTask)
+		return fmt.Errorf("la tarea admite hasta %d bytes: guarda el detalle en un archivo del repositorio e indica su ruta", maxTask)
 	case strings.ContainsRune(task, 0):
-		return errors.New("--task contiene un carácter nulo")
+		return errors.New("la tarea contiene un carácter nulo")
 	case security.LooksLikeSecret("", task):
-		return errors.New("--task parece contener un secreto, y otros procesos podrían verlo: quítalo de la tarea")
+		return errors.New("la tarea parece contener un secreto, y otros procesos podrían verlo: quítalo")
 	}
 	return nil
 }

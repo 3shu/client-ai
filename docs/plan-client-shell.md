@@ -142,6 +142,9 @@ Cómo cambia el diseño:
 - **Interrumpir detiene también a los subagentes en marcha,** porque se detiene el proceso. El shell avisa si hay alguno.
 - **Aprobar** (tarea 6). La tecla cuenta solo cuando el teclado lleva 0,7 segundos quieto desde que apareció la solicitud, y solo si se llegó al final de su texto. Lo que se teclea antes sigue en el cuadro. Los caracteres de control e invisibles se muestran como `\x1b` o `\u202e`.
 - **Bubble Tea** (tarea 6). Se usan las últimas versiones que admiten Go 1.25: Bubble Tea 2.0.9, Bubbles 2.2.1 y Lip Gloss 2.0.6. Las posteriores exigen Go 1.26.
+- **Tareas** (tarea 7). Una sesión tiene una sola tarea, así que `/tarea` y `/retomar` cierran la sesión actual, ofrecen verificar su tarea y abren otra conversación, con su modelo y su política. Antes de cerrar se comprueba que la tarea sea válida, y no se cambia mientras Claude trabaja.
+- **Panel** (tarea 7). Se muestra desde 92 columnas, para dejar 60 a la conversación. También se actualiza cuando termina una herramienta si se lanzó algún subagente. La memoria muestra las aprobadas y las que faltan por revisar.
+- **Costo** (tarea 7). Claude Code da un total acumulado y, según su documentación, lo recupera al reanudar si el proceso terminó con normalidad. Si el total baja, el shell suma el anterior.
 - **Windows** (supuesto 10) se comprueba en una computadora con Windows antes de repartirlo a quien lo use ahí.
 
 ## Tareas en orden
@@ -157,7 +160,7 @@ Cada tarea empieza por sus pruebas y termina con `gofmt -l .`, `go vet ./...` y 
 | 4 | Conversación `stream-json` | Con el Claude falso: turnos, texto parcial, líneas desconocidas, salida inesperada, interrupción, reanudar sin repetir el contexto y turnos sin mensaje | Sí |
 | 5 | Herramienta de permisos y preguntas | Sí, no, cierre a medias, token incorrecto, respuesta lenta y varias preguntas | Sí |
 | 6 | Pantalla: conversación, cuadro y permisos | Eventos simulados; Enter no aprueba; los caracteres de control no se muestran | Sí |
-| 7 | Panel y tareas | Cada dato con su origen; terminal estrecha; crear, retomar y cerrar una tarea | |
+| 7 | Panel y tareas | Cada dato con su origen; terminal estrecha; crear, retomar y cerrar una tarea | Sí |
 | 8 | Configuración inicial y registro del repositorio | Sin configuración, con ella y a medias; cancelar no deja nada escrito; nunca toca las instancias | |
 | 9 | `client-ai` sin argumentos abre el shell | Con y sin terminal | |
 | 10 | Recorrido completo con el modelo simulado | Dos ámbitos; instancias intactas; ningún dato pasa de uno a otro | |

@@ -28,6 +28,8 @@ type driver struct {
 	stopped   chan bool
 	sendErr   error
 	stopErr   error
+	rows      []Row
+	openErr   error
 	quit      bool
 	stopFirst bool // it was interrupted before it quit
 }
@@ -43,7 +45,10 @@ func start(t *testing.T, first string) *driver {
 	t.Cleanup(func() { asker.Close(); quiet = old; i18n.Set(i18n.English) })
 	d := &driver{t: t, msgs: make(chan tea.Msg, 100), events: make(chan claude.Event), asker: asker,
 		sent: make(chan string, 10), stopped: make(chan bool, 10)}
-	d.m = newModel(Shell{Title: "api", First: first, Events: d.events, Requests: asker.Requests(),
+	d.m = newModel(Shell{Title: "api", Model: "sonnet", First: first, Events: d.events, Requests: asker.Requests(),
+		Status:    func() []Row { return d.rows },
+		Tasks:     func() (string, error) { return "#3 Move the sessions", nil },
+		Open:      func(Next) error { return d.openErr },
 		Send:      func(s string) error { d.sent <- s; return d.sendErr },
 		Interrupt: func() error { d.stopped <- true; return d.stopErr }})
 	d.run(d.m.Init())
@@ -436,7 +441,7 @@ func TestSizes(t *testing.T) {
 	d.event(claude.Event{Kind: claude.EventText, Text: strings.Repeat("word 漢字 ", 200)})
 	got := d.ask(t.Context(), "Bash", command(strings.Repeat("漢字x", 300)))
 	d.arm()
-	for _, size := range [][2]int{{200, 60}, {80, 24}, {minWidth, minHeight}, {minWidth - 1, 40}, {80, minHeight - 1}, {1, 1}} {
+	for _, size := range [][2]int{{200, 60}, {panelFrom, minHeight}, {panelFrom - 1, 24}, {80, 24}, {minWidth, minHeight}, {minWidth - 1, 40}, {80, minHeight - 1}, {1, 1}} {
 		d.update(tea.WindowSizeMsg{Width: size[0], Height: size[1]})
 		lines := strings.Split(d.screen(), "\n")
 		if size[0] >= minWidth && size[1] >= minHeight && len(lines) != size[1] {
@@ -531,4 +536,98 @@ func TestScrollStaysWhileReading(t *testing.T) {
 	d.hides("newer")
 	d.keys("pgdown", "pgdown")
 	d.shows("newer")
+}
+
+func TestPanel(t *testing.T) {
+	d := start(t, "")
+	d.rows = []Row{{"Branch", "main"}, {"Agents", "0 of 2"}}
+	d.event(claude.Event{Kind: claude.EventResult})
+	d.until("the status", func() bool { return len(d.m.rows) == 2 && !d.m.refreshing })
+	d.hides("Branch") // the terminal is narrow
+	d.update(tea.WindowSizeMsg{Width: panelFrom, Height: 24})
+	d.shows("Status", "main", "0 of 2", "sonnet")
+	d.hides("Context")
+	d.hides("Cost")
+
+	// Everything is read again when a turn ends, also if it was being read.
+	d.rows = []Row{{"Branch", "feature/a-name-that-does-not-fit\x1b[2J"}, {"Agents", "1 of 2"}}
+	d.event(claude.Event{Kind: claude.EventTurn, Model: "claude-opus-5-6"},
+		claude.Event{Kind: claude.EventResult, Tokens: 68000, Window: 200000, Cost: 0.5},
+		claude.Event{Kind: claude.EventInterrupted})
+	d.until("the status", func() bool { return !d.m.refreshing && d.m.rows[1].Value == "1 of 2" })
+	d.shows("opus-5-6", "▰▰▱▱▱ 34%", "~$0.50", "1 of 2", "not-fit") // it wraps
+	if strings.Contains(d.m.View().Content, "\x1b[2J") {
+		t.Error("control characters in the panel")
+	}
+
+	// The panel leaves room for the requests, which are shown whole.
+	got := d.ask(t.Context(), "Bash", command(strings.Repeat("x", 100)+"END"))
+	d.shows("END")
+	d.arm()
+	d.keys("y")
+	d.decided(got)
+}
+
+// A process that resumes a conversation may count from zero.
+func TestCost(t *testing.T) {
+	d := start(t, "")
+	d.update(tea.WindowSizeMsg{Width: 120, Height: 24})
+	for _, c := range []struct {
+		cost float64
+		want string
+	}{{0.5, "$0.50"}, {0.75, "$0.75"}, {0, "$0.75"}, {0.25, "$1.00"}, {0.5, "$1.25"}} {
+		d.event(claude.Event{Kind: claude.EventResult, Cost: c.cost})
+		d.shows(c.want)
+	}
+}
+
+func TestTasks(t *testing.T) {
+	d := start(t, "")
+	d.keys("/tareas", "enter")
+	d.until("the list", func() bool { return strings.Contains(d.screen(), "#3 Move") })
+	for _, text := range []string{"/task", "/resume", "/resume x", "/retomar 0"} {
+		d.keys(text, "enter")
+		if got := d.m.input.Value(); got != text {
+			t.Errorf("input = %q", got)
+		}
+		d.shows("! ")
+		d.m.input.Reset()
+	}
+
+	d.openErr = errors.New("task #9 is closed")
+	d.keys("/resume 9", "enter")
+	d.until("the reason", func() bool { return strings.Contains(d.screen(), "! task #9 is closed") })
+	if d.m.input.Value() != "/resume 9" {
+		t.Errorf("input = %q", d.m.input.Value())
+	}
+	d.m.input.Reset()
+	d.openErr = nil
+
+	// It does not stop what Claude is doing.
+	d.event(claude.Event{Kind: claude.EventTurn})
+	d.keys("/task other", "enter")
+	d.until("the refusal", func() bool { return d.m.input.Value() == "/task other" })
+	if d.shows("Esc"); d.m.quitting {
+		t.Fatal("it left")
+	}
+	d.event(claude.Event{Kind: claude.EventResult})
+	d.m.input.Reset()
+	if len(d.sent) != 0 {
+		t.Errorf("Claude received %q", <-d.sent)
+	}
+
+	for text, want := range map[string]Next{"/tarea move it\nall": {Task: "move it\nall"}, "/task x": {Task: "x"},
+		"/retomar 3": {Resume: 3}, "/resume #3": {Resume: 3}} {
+		d := start(t, "")
+		d.update(tea.PasteMsg{Content: text})
+		d.keys("enter")
+		d.until("quit", func() bool { return d.quit })
+		if d.m.next != want {
+			t.Errorf("%q: next = %+v", text, d.m.next)
+		}
+		d.keys("ctrl+c", "ctrl+c") // the person leaves after all
+		if d.m.next != (Next{}) {
+			t.Errorf("next = %+v", d.m.next)
+		}
+	}
 }
