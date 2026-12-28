@@ -175,7 +175,7 @@ Each one starts with its tests and ends with `gofmt -l .`, `go vet ./...` and `g
 | 7 | Catalog, scope skills and session plugin | Forbidden keys, links, sizes; no skill crosses scopes; files deleted at the end | Yes |
 | 8 | Strategy, `workflow list`, panel, `doctor` and README | English and Spanish texts; the `SessionStart` limit still holds | Yes |
 | 9 | Full run with the simulated model | Two scopes at once; instances and repositories unchanged | Yes |
-| 10 | Close | CI green on the three systems and real sessions in both instances | |
+| 10 | Close | CI green on the three systems and real sessions in both instances | Closed with the review still to be tried in real sessions; see "Close" |
 
 Task 10 is also a chance to test tasks in the work instance, still pending from week 8.
 
@@ -199,6 +199,26 @@ Details the plan did not fix and that were settled while coding:
 - **Each review is a session** in the database, with its start and end in the audit log, also when it fails or is cancelled.
 - **`[c]orrect` from `workflow verify` or `review`** opens Claude Code, like `start --resume`. At the end of a session of the shell, it opens the shell.
 - **Skills of a scope** cannot contain commands that run when they are loaded.
+
+## Close (December 28, 2026)
+
+Mario closed the week with the review not yet tried in a real session. What follows comes from the CI and from the session records of `client-ai`.
+
+- **CI:** commit `add3f7e` passed on macOS, Linux and Windows, with the six builds.
+- **Real sessions with that commit:** one in the personal instance and one in the work instance. Both ended with code 0, with their start and end in the audit log, and Claude received one request in each.
+- **Database:** updated from version 6 to 7 with `client-ai init`, and `doctor` shows no errors.
+- **Approved commands:** three were saved in the work repository.
+- **Instances:** the `settings.json` of both is older than this week.
+
+**Not checked in a real session,** only in the tests and with the simulated model:
+
+- The whole review: the separate session, findings, correction, acceptance with a reason, and the approval of high risk. No task was created, so there are no reviews in the records. In the work session a Reviewer and a Security Reviewer took part, but as subagents of the session.
+- Tasks in the work instance, pending since week 8.
+- `workflow verify` with a `test_command`.
+- That an approved command is not asked again in a later session.
+- Skills: the records do not show whether one was used.
+
+**Before sharing it with the SDC team:** close one real task with its review in each instance.
 
 ## Approaches considered
 
