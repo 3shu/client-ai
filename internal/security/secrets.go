@@ -88,6 +88,27 @@ func Redact(s string) string {
 	return s
 }
 
+var (
+	// keyBody is a private key with its lines of base64, also inside a diff or
+	// a literal. Unlike pemBlock it ends with them: a header alone must not
+	// hide the code that follows.
+	keyBody = regexp.MustCompile(`-----BEGIN [A-Z ]*PRIVATE KEY-----(?:(?:\r?\n[+\- ]?|\\n)[A-Za-z0-9+/=]{16,})*`)
+	// literal is an assignment of a quoted value. The ones of code, such as
+	// token = parse(request), are not secrets.
+	literal = regexp.MustCompile(`(?i)([\w-]*(?:password|passwd|passphrase|secret|token|api[_-]?key|access[_-]?key|private[_-]?key)[\w-]*["']?\s*(?::=|[=:])\s*["'])[^\s"']{6,}`)
+)
+
+// RedactCode is Redact for code that someone has to review: it hides less, so
+// that the code can still be judged.
+func RedactCode(s string) string {
+	s = keyBody.ReplaceAllString(s, Hidden())
+	s = literal.ReplaceAllString(s, "${1}"+Hidden())
+	for _, re := range secretValue {
+		s = re.ReplaceAllString(s, Hidden())
+	}
+	return s
+}
+
 // Finding is a value that looks like a secret. Path names the key, with
 // the value never included; Line and Col are 1-based.
 type Finding struct {

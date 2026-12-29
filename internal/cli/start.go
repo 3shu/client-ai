@@ -25,6 +25,7 @@ import (
 	"github.com/3shu/client-ai/internal/project"
 	"github.com/3shu/client-ai/internal/security"
 	"github.com/3shu/client-ai/internal/session"
+	"github.com/3shu/client-ai/internal/skills"
 	"github.com/3shu/client-ai/internal/storage"
 	"github.com/3shu/client-ai/internal/workflow"
 )
@@ -139,6 +140,11 @@ type hookState struct {
 
 func sessionsDir(paths core.Paths) string { return filepath.Join(paths.CacheDir(), "sessions") }
 
+// pluginDir holds the skills of a session. It is deleted with its files.
+func pluginDir(paths core.Paths, id string) string {
+	return filepath.Join(sessionsDir(paths), id+"-plugin")
+}
+
 func hookStateFile(paths core.Paths, id string) (string, error) {
 	if err := core.ValidateID(id); err != nil {
 		return "", err
@@ -166,6 +172,7 @@ type preparedSession struct {
 	model        string
 	first        string // message that opens the conversation, or ""
 	settingsFile string
+	plugin       string // folder with the skills
 	state        hookState
 
 	// Only of the shell.
@@ -175,6 +182,8 @@ type preparedSession struct {
 	// Only to be shown.
 	sandbox        platform.SandboxInfo
 	documents      []string
+	ownSkills      int // the ones the person added for this scope
+	skillProblems  []skills.Problem
 	extra, missing []string
 	warnings       core.Diagnostics
 }
@@ -190,27 +199,41 @@ func runStart(ctx context.Context, d Deps, out, errOut io.Writer, o startOptions
 	if d.In != nil {
 		d.In = bufio.NewReader(d.In) // one for all the answers: it reads ahead
 	}
+	for {
+		correct, err := startOnce(ctx, d, out, errOut, o)
+		if err != nil || correct == 0 {
+			return err
+		}
+		o = startOptions{model: o.model, resume: correct}
+	}
+}
+
+// startOnce opens one session. correct is the task to resume because the
+// person wants to correct it, or 0.
+func startOnce(ctx context.Context, d Deps, out, errOut io.Writer, o startOptions) (correct int64, err error) {
 	s, err := prepareSession(ctx, d, out, errOut, o)
 	if err != nil {
-		return err
+		return 0, err
 	}
 	defer s.close()
 	s.print(ctx, out, errOut)
 
-	cmd := exec.CommandContext(ctx, s.inst.Executable, claude.Args(s.settingsFile, s.model, claude.Agents(s.eff), s.first)...)
+	cmd := exec.CommandContext(ctx, s.inst.Executable, claude.Args(s.settingsFile, s.model, s.plugin, claude.Agents(s.eff), s.first)...)
 	cmd.Dir, cmd.Env = s.root, claude.InstanceEnv(os.Environ(), s.inst)
 	code, runErr := platform.RunInteractive(cmd)
 	if runErr != nil {
 		code = -1
 	}
-	s.finish(ctx, d, out, errOut, code, runErr)
+	if s.finish(ctx, d, out, errOut, code, runErr) {
+		correct = s.task.ID
+	}
 	if runErr != nil {
-		return fmt.Errorf(i18n.T("Claude Code could not be run (%s): %w", "no se pudo ejecutar Claude Code (%s): %w"), s.inst.Executable, runErr)
+		return 0, fmt.Errorf(i18n.T("Claude Code could not be run (%s): %w", "no se pudo ejecutar Claude Code (%s): %w"), s.inst.Executable, runErr)
 	}
 	if code != 0 {
-		return exitError{code: code}
+		return 0, exitError{code: code}
 	}
-	return nil
+	return correct, nil
 }
 
 // prepareSession does everything that comes before Claude Code: the policy, the
@@ -343,7 +366,7 @@ func prepareSession(ctx context.Context, d Deps, out, errOut io.Writer, o startO
 	started := d.now()
 	branch := session.Branch(ctx, root)
 	if o.task != "" {
-		if current, err = store.CreateTask(ctx, p.Scope(), p.ID, o.task, class.Profile, branch, started, func(taken func(string) bool) string {
+		if current, err = store.CreateTask(ctx, p.Scope(), p.ID, o.task, class.Profile, branch, session.Head(ctx, root), started, func(taken func(string) bool) string {
 			if !documents {
 				return ""
 			}
@@ -361,7 +384,7 @@ func prepareSession(ctx context.Context, d Deps, out, errOut io.Writer, o startO
 		guide += workflow.Context(current.ID, current.Text, current.Document)
 	}
 	if o.resume != 0 {
-		opening = workflow.Resume(current.ID, current.Document)
+		opening = pendingFindings(current.Review) + workflow.Resume(current.ID, current.Document)
 		first = opening + current.Text
 	}
 	id := session.NewID(started)
@@ -375,6 +398,8 @@ func prepareSession(ctx context.Context, d Deps, out, errOut io.Writer, o startO
 		InstanceDir: instanceDir(st, inst), Subagents: claude.OrchestratorLimits(eff),
 		Guide: guide, Task: current.ID, Opening: opening, Shell: o.shell}
 
+	own, problems := skills.OfScope(filepath.Join(st.paths.SkillsDir(), p.Scope()))
+
 	var asker *claude.Asker
 	var mcp any
 	if o.shell {
@@ -385,7 +410,7 @@ func prepareSession(ctx context.Context, d Deps, out, errOut io.Writer, o startO
 		mcp = asker.Config()
 		settings.AvoidProxy(os.Getenv)
 	}
-	settingsFile, mcpFile, remove, err := writeSession(st.paths, id, settings, state, mcp)
+	settingsFile, mcpFile, remove, err := writeSession(st.paths, id, settings, state, mcp, append(skills.Catalog(), own...))
 	if err != nil {
 		return nil, err
 	}
@@ -402,7 +427,7 @@ func prepareSession(ctx context.Context, d Deps, out, errOut io.Writer, o startO
 		return nil, err
 	}
 	return &preparedSession{st: st, store: store, cleanup: cleanup, id: id, project: p, label: scopeLabel(p.Scope(), p.Label), eff: eff, inst: inst, class: class,
-		task: current, resumed: o.resume != 0, root: root, branch: branch, model: chosen, first: first, settingsFile: settingsFile,
+		task: current, resumed: o.resume != 0, root: root, branch: branch, model: chosen, first: first, settingsFile: settingsFile, plugin: pluginDir(st.paths, id), ownSkills: len(own), skillProblems: problems,
 		state: state, asker: asker, mcpFile: mcpFile, sandbox: sandbox, documents: documentLines, extra: extra, missing: missing, warnings: warnings}, nil
 }
 
@@ -424,6 +449,12 @@ func (s *preparedSession) print(ctx context.Context, out, errOut io.Writer) {
 		printOpenTasks(ctx, out, errOut, s.store, s.project)
 	}
 	printMemory(ctx, out, errOut, s.store, s.project)
+	if s.ownSkills > 0 {
+		fmt.Fprintf(out, i18n.T("Skills     %d of this scope, besides the ones of client-ai\n", "Skills     %d de este ámbito, además de las de client-ai\n"), s.ownSkills)
+	}
+	for _, x := range s.skillProblems {
+		fmt.Fprintf(out, i18n.T("Skills     WARNING: %s: %v\n", "Skills     AVISO: %s: %v\n"), s.st.display(x.Path), x.Err)
+	}
 	for _, dir := range s.extra {
 		fmt.Fprintf(out, i18n.T("Folder     %s (open to commands)\n", "Carpeta    %s (abierta a los comandos)\n"), s.st.display(dir))
 	}
@@ -436,8 +467,9 @@ func (s *preparedSession) print(ctx context.Context, out, errOut io.Writer) {
 }
 
 // finish records how Claude Code ended and offers to verify the task. runErr is
-// set if it could not run. Nothing here changes the result of the session.
-func (s *preparedSession) finish(ctx context.Context, d Deps, out, errOut io.Writer, code int, runErr error) {
+// set if it could not run. Nothing here changes the result of the session. It
+// reports whether the person wants to resume the task to correct it.
+func (s *preparedSession) finish(ctx context.Context, d Deps, out, errOut io.Writer, code int, runErr error) (correct bool) {
 	if err := s.store.EndSession(ctx, s.id, d.now(), code); err != nil {
 		fmt.Fprintf(errOut, i18n.T("WARNING  %v\n", "AVISO  %v\n"), err)
 	}
@@ -451,8 +483,15 @@ func (s *preparedSession) finish(ctx context.Context, d Deps, out, errOut io.Wri
 		if err := s.store.LeaveTask(ctx, s.project.Scope(), s.project.ID, s.task.ID, session.Branch(ctx, s.root), d.now()); err != nil {
 			fmt.Fprintf(errOut, i18n.T("WARNING  %v\n", "AVISO  %v\n"), err)
 		}
-		endTask(ctx, d, out, errOut, s.store, s.project, s.eff, s.root, s.task.ID, runErr == nil && code == 0)
+		w := s.work(d, out)
+		w.in = bufio.NewReader(d.In) // the same one if it already is a bufio.Reader
+		correct = endTask(ctx, w, errOut, s.task.ID, runErr == nil && code == 0)
 	}
+	return correct
+}
+
+func (s *preparedSession) work(d Deps, out io.Writer) work {
+	return work{d: d, out: out, st: s.st, store: s.store, project: s.project, eff: s.eff, root: s.root}
 }
 
 // modelLayer is the task layer: --model, or else the model for the profile of
@@ -595,7 +634,7 @@ func within(p, dir string) bool {
 // writeSession writes the private files of a session: the settings, the state
 // of its hooks and, if mcp is not nil, the MCP configuration. cleanup deletes
 // them.
-func writeSession(paths core.Paths, id string, settings claude.Settings, state hookState, mcp any) (settingsFile, mcpFile string, cleanup func(), err error) {
+func writeSession(paths core.Paths, id string, settings claude.Settings, state hookState, mcp any, list []skills.Skill) (settingsFile, mcpFile string, cleanup func(), err error) {
 	dir := sessionsDir(paths)
 	if err := platform.MkdirPrivate(dir); err != nil && !errors.Is(err, fs.ErrExist) {
 		return "", "", nil, fmt.Errorf(i18n.T("%s could not be created: %w", "no se pudo crear %s: %w"), dir, err)
@@ -614,6 +653,9 @@ func writeSession(paths core.Paths, id string, settings claude.Settings, state h
 		for file := range files {
 			os.Remove(file)
 		}
+		if len(list) > 0 {
+			os.RemoveAll(pluginDir(paths, id))
+		}
 	}
 	for file, v := range files {
 		data, err := json.MarshalIndent(v, "", "  ")
@@ -625,6 +667,12 @@ func writeSession(paths core.Paths, id string, settings claude.Settings, state h
 			err = fmt.Errorf(i18n.T("%s already exists", "%s ya existe"), file)
 		}
 		if err != nil {
+			cleanup()
+			return "", "", nil, err
+		}
+	}
+	if len(list) > 0 {
+		if err := skills.WritePlugin(pluginDir(paths, id), list); err != nil {
 			cleanup()
 			return "", "", nil, err
 		}

@@ -11,7 +11,7 @@ When you run `client-ai start` inside a repository, the tool:
 
 ## Status
 
-In development, with no published version yet. Weeks 1 to 8 and its own shell are closed; tasks still have to be tried on a real work instance. Still to come: skills and review, security, and integration and pilot.
+In development, with no published version yet. Weeks 1 to 9 and its own shell are closed. The review of a task still has to be tried in a real session, and tasks on a real work instance. Still to come: security, and integration and pilot.
 
 ## Principles
 
@@ -69,6 +69,10 @@ You can also just run `client-ai`, without arguments, inside a repository: it as
 
 For a repository that is not registered, it asks whether it is personal or work and, for work, its name. The name of a registered organization uses its own Claude Code instance; any other name uses the personal one and is only a label.
 
+Each new repository then chooses its own language and, if it uses the personal instance, whether its commands run without asking and which tool caches they can write. The answers are saved in `projects/<id>.yaml` and are not shared with other repositories. In an organization, its policy decides about the commands. `project add` does not ask: a repository registered that way follows the profile of its scope.
+
+When Claude asks to run a command, `y` approves it for good in that repository, also in later sessions, and `o` only once. Only the exact command is approved, and a command that seems to contain a secret is never remembered. `start` does not use these approvals.
+
 Without an organization, `client-ai init` is enough.
 
 `--work-config-dir` is the `CLAUDE_CONFIG_DIR` of the work instance; `claude auth status` shows it as `configDirectory`. If you open that instance with a shell alias, `client-ai` cannot see it: give the absolute path.
@@ -89,7 +93,9 @@ Without an organization, `client-ai init` is enough.
 | `config show [project]` | Shows the effective policy and where each value comes from |
 | `start` | Opens Claude Code with the repository's policy |
 | `memory add`, `search`, `consolidate`, `remove` | Manages the project's memory |
+| `permissions`, `permissions clear` | Shows or forgets the commands approved for good in the project |
 | `workflow list`, `verify`, `drop` | Manages the project's tasks |
+| `review <n>` | Reviews the change of a task in a separate, read-only session |
 
 `client-ai <command> --help` shows the options of each one.
 
@@ -99,13 +105,36 @@ Without an organization, `client-ai init` is enough.
 client-ai start --task "Migrate the sessions table"    # creates a task
 client-ai workflow list                                # open tasks
 client-ai start --resume 3                             # resumes task 3
-client-ai workflow verify 3                            # tests it and offers to close it
+client-ai workflow verify 3                            # tests it, reviews it and offers to close it
+client-ai review 3                                     # only the review
 ```
 
 - The task's risk chooses the model, unless you use `--model`, and limits the subagents.
 - The task's text must not contain secrets: other processes on the computer can see it while the session lasts.
 - A task is closed only with current evidence, obtained by a person. `verify` runs `project.test_command` without a shell and **outside the sandbox, with your permissions**. If the project does not define it, it asks what you checked.
 - Each task's document is saved in `.client-ai/work/`, inside the repository. The first time, you are asked whether to version it with Git.
+
+### Review
+
+Before a task is closed, another Claude Code session reviews its change, in the instance of the same scope. It can only read the repository, and it does not load the repository's settings, hooks, agents or skills. It uses your account, and it asks before starting.
+
+| Risk of the task | Required to close it |
+| --- | --- |
+| Low | Tests |
+| Medium, or no clear signals | Tests and a Reviewer |
+| High or critical | Tests, a Reviewer, a Security Reviewer and your approval |
+
+- `quality.review_minimum` can ask for more, never for less.
+- High and medium findings have to be corrected or accepted with a reason. Low ones are only shown.
+- If the code changes, the review no longer counts.
+- The change begins at the commit where the task was created. Use `--base <commit>` after a rebase, or for tasks created before reviews existed.
+- Files that may hold secrets are sent by name only. A change of more than 400 KB is reviewed in part, and you have to accept it.
+
+## Skills
+
+Sessions receive seven skills: testing, refactoring, documentation, API design, database design, secure code and dependency audit. Claude loads one only when the task needs it.
+
+You can add your own in `~/.client-ai/skills/<personal or the organization>/<name>/SKILL.md`. Each scope receives only its own. The header admits only `name`, equal to the folder, and `description`. `client-ai doctor` shows the ones that are not valid.
 
 ## Memory
 
@@ -120,7 +149,8 @@ config.yaml              Claude Code instances and the scope of each one
 profiles/<id>.yaml       preferences and policy per scope
 organizations/<id>/      the organization's policy, security, models and workflows
 projects/<id>.yaml       registered projects (source of truth)
-data/client-ai.db        SQLite: copy of projects, sessions, memory, tasks and audit log
+skills/<scope>/          skills you add for each scope
+data/client-ai.db        SQLite: copy of projects, sessions, memory, tasks, reviews, approved commands and audit log
 ```
 
 The effective policy combines product, profile, organization, repository and task. The schema, the merge rules and the error codes are in [`docs/politicas.md`](docs/politicas.md) (in Spanish).
@@ -130,6 +160,7 @@ The effective policy combines product, profile, organization, repository and tas
 - No MCP server is loaded, even if the policy allows it. The only exception is the shell's own local server, used for permissions and questions.
 - The shell and `start` need an interactive terminal.
 - Memory search compares words, not meanings.
+- Work without a task is not reviewed, and `client-ai` does not block commits.
 
 ## Development
 

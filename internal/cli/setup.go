@@ -115,8 +115,8 @@ func (p prompter) language(label string) (string, error) {
 }
 
 // setup asks for what is missing to open the shell in the current folder: the
-// configuration, the registration of the repository and the language of its
-// scope. It writes only after the last answer, and it leaves to the session the
+// configuration, and the registration of the repository with its own language and
+// what its commands can do. It writes only after the last answer, and it leaves to the session the
 // problems of a configuration that exists.
 func setup(ctx context.Context, d Deps, out io.Writer) error {
 	paths, err := d.paths()
@@ -192,7 +192,7 @@ func setup(ctx context.Context, d Deps, out io.Writer) error {
 			return err
 		}
 		i18n.Set(lang)
-		if o, err = p.configuration(ctx, d, paths, home); err != nil {
+		if o, err = p.configuration(paths, home); err != nil {
 			return err
 		}
 		o.language = lang
@@ -228,12 +228,30 @@ func setup(ctx context.Context, d Deps, out io.Writer) error {
 	if err != nil {
 		return err
 	}
-	values, diags := policy.LoadProfile(profile)
-	_, chosen := values.Items["preferences.language"]
-	speak := !chosen && !diags.HasErrors()
-	if speak && lang == "" { // the first answer is also that of its scope
-		if lang, err = p.language(scopeLabel(scope, "")); err != nil {
+	// A new repository always chooses. One that was already registered follows
+	// its scope, which is asked once.
+	speak := false
+	if !register && languageOf(registered) == "" {
+		values, diags := policy.LoadProfile(profile)
+		_, chosen := values.Items["preferences.language"]
+		speak = !chosen && !diags.HasErrors()
+	}
+	if (register || speak) && lang == "" { // the first answer is also that of its repository
+		name := scopeLabel(scope, "")
+		if register {
+			name = add.id
+		}
+		if lang, err = p.language(name); err != nil {
 			return err
+		}
+		i18n.Set(lang)
+	}
+	if register {
+		add.language = lang
+		if add.personal { // in an organization, its policy decides
+			if add.commands, err = p.commands(ctx, d, home); err != nil {
+				return err
+			}
 		}
 	}
 	if register {
@@ -256,18 +274,13 @@ func setup(ctx context.Context, d Deps, out io.Writer) error {
 	}
 	if speak {
 		if !fileExists(profile) {
-			text, err := core.RenderProfile(scope, core.NewProfile{})
-			if err != nil {
-				return err
-			}
-			if _, err := core.CreateFile(profile, text); err != nil {
+			if _, err := core.CreateFile(profile, core.RenderProfile(scope)); err != nil {
 				return err
 			}
 		}
 		if err := policy.SetLanguage(profile, lang); err != nil {
 			return err
 		}
-		i18n.Set(lang)
 	}
 	if register {
 		return runProjectAdd(ctx, d, out, root, add)
@@ -295,7 +308,7 @@ func mainRepository(ctx context.Context, git project.Git, dir string) (string, e
 }
 
 // configuration asks what init needs.
-func (p prompter) configuration(ctx context.Context, d Deps, paths core.Paths, home string) (o initOptions, err error) {
+func (p prompter) configuration(paths core.Paths, home string) (o initOptions, err error) {
 	if o.claude, err = claudeExecutable(""); err != nil {
 		fmt.Fprintf(p.out, "  %v\n", err)
 		if err = p.until(i18n.T("Path of the Claude Code executable", "Ruta del ejecutable de Claude Code"), func(answer string) (err error) {
@@ -330,31 +343,31 @@ func (p prompter) configuration(ctx context.Context, d Deps, paths core.Paths, h
 		return o, err
 	}
 	if company {
-		if err = p.company(paths, &o); err != nil {
-			return o, err
-		}
+		err = p.company(paths, &o)
 	}
+	return o, err
+}
 
-	file, err := paths.ProfileFile(core.PersonalScope)
-	if err != nil || fileExists(file) {
-		return o, err // what it says stays
-	}
+// commands asks what the commands of a new repository can do.
+func (p prompter) commands(ctx context.Context, d Deps, home string) (*project.Commands, error) {
+	c := &project.Commands{Execute: "ask"}
 	if !d.sandbox().Available {
 		fmt.Fprintln(p.out, i18n.T("There is no sandbox on this computer: each command will ask for your approval.",
 			"En esta computadora no hay sandbox: cada comando pedirá tu aprobación."))
-		return o, nil
+		return c, nil
 	}
-	o.profile.Execute, err = p.choose(i18n.T("Commands in your personal repositories:", "Los comandos en tus repositorios personales:"),
+	var err error
+	c.Execute, err = p.choose(i18n.T("Commands in this repository:", "Los comandos en este repositorio:"),
 		[]string{"allow", "ask"}, []string{
 			i18n.T("run without asking, inside the sandbox (recommended)", "se ejecutan sin preguntar, dentro del sandbox (recomendado)"),
 			i18n.T("ask for each one", "preguntan cada vez")})
 	if err != nil {
-		return o, err
+		return c, err
 	}
 	fmt.Fprintln(p.out, i18n.T("Go and Node need their caches and their package servers. Commands will be able to write in those caches, and what they leave there may be used later outside the sandbox.",
 		"Go y Node necesitan sus cachés y sus servidores de paquetes. Los comandos podrán escribir en esas cachés, y lo que dejen allí puede usarse después fuera del sandbox."))
 	err = p.until(i18n.T("Tools to open: go, node, both or none [none]", "Herramientas que se abren: go, node, ambas o ninguna [ninguna]"), func(answer string) error {
-		chosen := core.NewProfile{Execute: o.profile.Execute}
+		chosen := &project.Commands{Execute: c.Execute}
 		for _, tool := range strings.FieldsFunc(strings.ToLower(answer), func(r rune) bool { return r == ' ' || r == ',' }) {
 			switch tool {
 			case "none", i18n.T("none", "ninguna"):
@@ -375,10 +388,10 @@ func (p prompter) configuration(ctx context.Context, d Deps, paths core.Paths, h
 				return fmt.Errorf(i18n.T("Unknown tool: %s.", "Herramienta desconocida: %s."), shell.Reveal(tool))
 			}
 		}
-		o.profile = chosen
+		c = chosen
 		return nil
 	})
-	return o, err
+	return c, err
 }
 
 // company asks for the organization and its instance.

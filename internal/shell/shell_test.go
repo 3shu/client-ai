@@ -25,6 +25,7 @@ type driver struct {
 	events    chan claude.Event
 	asker     *claude.Asker
 	sent      chan string
+	kept      []string // the commands approved for good
 	stopped   chan bool
 	sendErr   error
 	stopErr   error
@@ -46,6 +47,7 @@ func start(t *testing.T, first string) *driver {
 	d := &driver{t: t, msgs: make(chan tea.Msg, 100), events: make(chan claude.Event), asker: asker,
 		sent: make(chan string, 10), stopped: make(chan bool, 10)}
 	d.m = newModel(Shell{Title: "api", Model: "sonnet", First: first, Events: d.events, Requests: asker.Requests(),
+		Remember:  func(c string) error { d.kept = append(d.kept, claude.ApprovedCommand(c)); return nil },
 		Status:    func() []Row { return d.rows },
 		Tasks:     func() (string, error) { return "#3 Move the sessions", nil },
 		Open:      func(Next) error { return d.openErr },
@@ -347,9 +349,13 @@ func TestFailures(t *testing.T) {
 }
 
 func TestPermission(t *testing.T) {
-	for name, c := range map[string]struct{ lang, key, hint, want string }{
-		"yes": {i18n.English, "y", "[y] yes", "allow"}, "no": {i18n.English, "n", "[n] no", "deny"},
-		"sí": {i18n.Spanish, "s", "[s] sí", "allow"}, "no in Spanish": {i18n.Spanish, "n", "[n] no", "deny"},
+	for name, c := range map[string]struct {
+		lang, key, hint, want string
+		kept                  int
+	}{
+		"yes": {i18n.English, "y", "[y] yes, always", "allow", 1}, "no": {i18n.English, "n", "[n] no", "deny", 0},
+		"sí": {i18n.Spanish, "s", "[s] sí, siempre", "allow", 1}, "no in Spanish": {i18n.Spanish, "n", "[n] no", "deny", 0},
+		"once": {i18n.English, "o", "[o] once", "allow", 0}, "una vez": {i18n.Spanish, "u", "[u] una vez", "allow", 0},
 	} {
 		t.Run(name, func(t *testing.T) {
 			d := start(t, "")
@@ -363,8 +369,28 @@ func TestPermission(t *testing.T) {
 			if g := d.decided(got); g.Behavior != c.want {
 				t.Fatalf("%+v", g)
 			}
+			if len(d.kept) != c.kept || c.kept == 1 && d.kept[0] != "docker ps" {
+				t.Errorf("kept %q", d.kept)
+			}
 			d.hides("docker ps")
 		})
+	}
+}
+
+// What is not a command, or has a secret, is approved this time only.
+func TestPermissionNotRemembered(t *testing.T) {
+	d := start(t, "")
+	for tool, input := range map[string]any{"WebFetch": map[string]string{"url": "https://example.com"},
+		"Bash": command("curl -H 'Authorization: Bearer abcdefghijklmnopqrstuvwxyz' example.com")} {
+		got := d.ask(t.Context(), tool, input)
+		d.arm()
+		d.shows("[y] yes  [n] no")
+		d.keys("o")
+		d.undecided(got)
+		d.keys("y")
+		if g := d.decided(got); g.Behavior != "allow" || len(d.kept) != 0 {
+			t.Errorf("%s: %+v, kept %q", tool, g, d.kept)
+		}
 	}
 }
 

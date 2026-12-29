@@ -13,6 +13,8 @@
 //	FAKE_CLAUDE_MESSAGE           last message of a session
 //	FAKE_CLAUDE_SESSION_EXIT      exit code of a session
 //	FAKE_CLAUDE_SCRIPT            JSON list with the input of more hooks
+//	FAKE_CLAUDE_KEEP_PLUGIN       copy the --plugin-dir of a session to this folder
+//	FAKE_CLAUDE_REVIEW            answer of a review; see review
 //
 // With --settings it plays a whole session: it runs the SessionStart hooks,
 // the UserPromptSubmit ones if there is a first message, those of
@@ -32,6 +34,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"net/http"
 	"os"
 	"os/exec"
@@ -54,6 +57,7 @@ type Invocation struct {
 	Dir       string   `json:"dir"`
 	Settings  string   `json:"settings,omitempty"` // content of the --settings file
 	Context   string   `json:"context,omitempty"`  // what the SessionStart hooks printed
+	Request   string   `json:"request,omitempty"`  // what a review received
 	Hooks     []string `json:"hooks,omitempty"`    // what each later hook printed, with its exit code if not 0
 }
 
@@ -114,6 +118,15 @@ func session(inv Invocation, file string) int {
 		return 3
 	}
 	inv.Settings = string(data)
+	if slices.Contains(inv.Args, "--json-schema") {
+		return review(inv)
+	}
+	if to, i := os.Getenv("FAKE_CLAUDE_KEEP_PLUGIN"), slices.Index(inv.Args, "--plugin-dir"); to != "" && i >= 0 {
+		if err := os.CopyFS(to, os.DirFS(inv.Args[i+1])); err != nil {
+			fmt.Fprintf(os.Stderr, "fakeclaude: %v\n", err)
+			return 3
+		}
+	}
 	stream, source := slices.Contains(inv.Args, "--input-format"), "startup"
 	if slices.Contains(inv.Args, "--resume") {
 		source = "resume"
@@ -149,6 +162,43 @@ func session(inv Invocation, file string) int {
 	runHooks(data, "Stop", map[string]any{"hook_event_name": "Stop", "last_assistant_message": os.Getenv("FAKE_CLAUDE_MESSAGE")})
 	code, _ := strconv.Atoi(os.Getenv("FAKE_CLAUDE_SESSION_EXIT"))
 	return code
+}
+
+// review answers with FAKE_CLAUDE_REVIEW, by default without findings. Some
+// values have a meaning:
+//
+//	hang     nothing until a signal
+//	broken   an answer without the data of the schema
+//	crash    writes to stderr and exits 3
+//	edit     changes the code and finds nothing
+func review(inv Invocation) int {
+	request, err := io.ReadAll(os.Stdin)
+	inv.Request = string(request)
+	if err = errors.Join(err, record(inv)); err != nil {
+		fmt.Fprintf(os.Stderr, "fakeclaude: %v\n", err)
+		return 3
+	}
+	answer := os.Getenv("FAKE_CLAUDE_REVIEW")
+	switch answer {
+	case "hang":
+		time.Sleep(time.Minute)
+	case "broken":
+		fmt.Println(`{"type":"result","is_error":false,"result":"all good"}`)
+		return 0
+	case "crash":
+		fmt.Fprintln(os.Stderr, "it broke")
+		return 3
+	case "edit":
+		if err := os.WriteFile("edited.txt", []byte("x"), 0o600); err != nil {
+			return 3
+		}
+		answer = ""
+	}
+	if answer == "" {
+		answer = `{"findings":[],"earlier":[]}`
+	}
+	fmt.Printf(`{"type":"result","is_error":false,"result":"","structured_output":%s,"modelUsage":{"claude-sonnet-5-6":{"inputTokens":10,"outputTokens":5,"cacheReadInputTokens":1,"cacheCreationInputTokens":2}}}`+"\n", answer)
+	return 0
 }
 
 // converse answers each message of stdin with the lines Claude Code 2.1.357

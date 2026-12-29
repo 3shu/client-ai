@@ -34,6 +34,10 @@ type addOptions struct {
 	personal bool
 	id       string
 	label    string
+
+	// Only from the questions of the shell.
+	language string
+	commands *project.Commands
 }
 
 func newProjectAddCmd(d Deps) *cobra.Command {
@@ -149,7 +153,7 @@ func runProjectAdd(ctx context.Context, d Deps, out io.Writer, arg string, o add
 				"no se pudo deducir un identificador de %s; indícalo con --id, por ejemplo --id my-app"), filepath.Base(top))
 		}
 	}
-	p, err := st.registry.Add(project.NewProject{ID: id, Path: top, Organization: o.org, Label: o.label, RepositoryURL: raw})
+	p, err := st.registry.Add(project.NewProject{ID: id, Path: top, Organization: o.org, Label: o.label, RepositoryURL: raw, Language: o.language, Commands: o.commands})
 	if err != nil {
 		return err
 	}

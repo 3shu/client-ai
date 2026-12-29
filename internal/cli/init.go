@@ -36,7 +36,6 @@ type initOptions struct {
 
 	// Only from the questions of the shell.
 	language string
-	profile  core.NewProfile // of the personal scope
 }
 
 func newInitCmd(d Deps) *cobra.Command {
@@ -185,15 +184,7 @@ func runInit(ctx context.Context, d Deps, out io.Writer, o initOptions) error {
 		if err != nil {
 			return err
 		}
-		var chosen core.NewProfile
-		if scope == core.PersonalScope {
-			chosen = o.profile
-		}
-		text, err := core.RenderProfile(scope, chosen)
-		if err != nil {
-			return err
-		}
-		created, err := core.CreateFile(file, text)
+		created, err := core.CreateFile(file, core.RenderProfile(scope))
 		if err != nil {
 			return err
 		}

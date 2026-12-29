@@ -189,3 +189,19 @@ func TestRedactText(t *testing.T) {
 		t.Errorf("unfinished key: %s", got)
 	}
 }
+
+func TestRedactCode(t *testing.T) {
+	key := "-----BEGIN RSA PRIVATE " + "KEY-----"
+	for _, c := range []struct{ name, in, gone, stays string }{
+		{"known format", `+x = "ghp_` + strings.Repeat("a", 36) + `"`, "ghp_a", "+x = "},
+		{"literal", `+password = "hunter2hunter2"`, "hunter2", "+password = "},
+		{"code", "+token = parseToken(request)", "", "+token = parseToken(request)"},
+		{"key in a diff", "+" + key + "\n+" + strings.Repeat("Ab1/", 16) + "\n+-----END", "Ab1/Ab1/", "+-----END"},
+		{"a header does not hide the code after it", "+" + key + "\n+if admin { return true }", "", "+if admin { return true }"},
+	} {
+		got := RedactCode(c.in)
+		if c.gone != "" && strings.Contains(got, c.gone) || !strings.Contains(got, c.stays) {
+			t.Errorf("%s: %q", c.name, got)
+		}
+	}
+}

@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"path/filepath"
 	"runtime"
 	"sort"
 	"strings"
@@ -18,6 +19,7 @@ import (
 	"github.com/3shu/client-ai/internal/core"
 	"github.com/3shu/client-ai/internal/i18n"
 	"github.com/3shu/client-ai/internal/platform"
+	"github.com/3shu/client-ai/internal/skills"
 	"github.com/3shu/client-ai/internal/storage"
 )
 
@@ -97,6 +99,7 @@ func runDoctor(ctx context.Context, d Deps, out io.Writer) error {
 		add(c)
 		diags = validateAll(st)
 		add(checkConfig(diags))
+		add(checkSkills(st))
 		if store != nil {
 			checks = append(checks, checkCopy(ctx, st, store)...)
 			store.Close()
@@ -195,6 +198,39 @@ func checkPermissions(st *state) check {
 			hint:   platform.PrivateHint(st.paths.Root)}
 	}
 	return check{name: i18n.T("Permissions", "Permisos"), detail: i18n.T("only your user has access", "solo tu usuario tiene acceso")}
+}
+
+// checkSkills reports the skills that no session would load. They stop
+// nothing, so it is a warning.
+func checkSkills(st *state) check {
+	c := check{name: "Skills"}
+	entries, err := os.ReadDir(st.paths.SkillsDir())
+	if err != nil {
+		c.status, c.detail = statusWarn, err.Error()
+		return c
+	}
+	own, bad := 0, []string{}
+	for _, e := range entries {
+		dir := filepath.Join(st.paths.SkillsDir(), e.Name())
+		if strings.HasPrefix(e.Name(), ".") {
+			continue
+		}
+		if _, org := st.org(e.Name()); !org && e.Name() != core.PersonalScope {
+			bad = append(bad, st.display(dir)+": "+i18n.T("it is not a scope", "no es un ámbito"))
+			continue
+		}
+		l, problems := skills.OfScope(dir)
+		own += len(l)
+		for _, x := range problems {
+			bad = append(bad, st.display(x.Path)+": "+x.Err.Error())
+		}
+	}
+	c.detail = fmt.Sprintf(i18n.T("%d of client-ai and %d added", "%d de client-ai y %d añadidas"), len(skills.Catalog()), own)
+	if len(bad) > 0 {
+		c.status, c.detail = statusWarn, c.detail+"; "+strings.Join(bad, "; ")
+		c.hint = i18n.T("They go in ~/.client-ai/skills/<personal or the organization>/<name>/SKILL.md.", "Van en ~/.client-ai/skills/<personal o la organización>/<nombre>/SKILL.md.")
+	}
+	return c
 }
 
 // checkDatabase opens the database read-only. The store is nil when it

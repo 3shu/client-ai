@@ -481,6 +481,16 @@ type NewProject struct {
 	Organization  string // empty means personal
 	Label         string // optional, only if personal
 	RepositoryURL string // optional; credentials are stripped before writing
+	Language      string // of the conversation; "" leaves the one of the profile
+	Commands      *Commands
+}
+
+// Commands is what the commands of a repository can do. It is written whole,
+// also what is empty, so that nothing comes from the profile.
+type Commands struct {
+	Execute string
+	Dirs    []string // caches of the tools
+	Hosts   []string
 }
 
 type fileProject struct {
@@ -492,8 +502,10 @@ type fileProject struct {
 }
 
 type fileDoc struct {
-	SchemaVersion int         `yaml:"schema_version"`
-	Project       fileProject `yaml:"project"`
+	SchemaVersion int               `yaml:"schema_version"`
+	Project       fileProject       `yaml:"project"`
+	Preferences   map[string]string `yaml:"preferences,omitempty"`
+	Policy        map[string]any    `yaml:"policy,omitempty"`
 }
 
 // Add writes projects/<id>.yaml and adds the project to the registry. It
@@ -549,6 +561,16 @@ func (r *Registry) Add(np NewProject) (Project, error) {
 	enc := yaml.NewEncoder(&buf)
 	enc.SetIndent(2)
 	doc := fileDoc{SchemaVersion: core.SchemaVersion, Project: fileProject{ID: np.ID, Path: filepath.Clean(np.Path), Organization: org, Label: np.Label, RepositoryURL: url}}
+	if np.Language != "" {
+		doc.Preferences = map[string]string{"language": np.Language}
+	}
+	if c := np.Commands; c != nil {
+		doc.Policy = map[string]any{
+			"permissions": map[string]string{"execute": c.Execute},
+			"workspace":   map[string][]string{"additional_directories": append([]string{}, c.Dirs...)},
+			"network":     map[string][]string{"allowed_hosts": append([]string{}, c.Hosts...)},
+		}
+	}
 	if err := enc.Encode(doc); err != nil {
 		return Project{}, fmt.Errorf(i18n.T("%s could not be generated: %w", "no se pudo generar %s: %w"), file, err)
 	}

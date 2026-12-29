@@ -84,6 +84,9 @@ type Key struct {
 	Merge   Merge    //
 	Default any      // product value: []string, int, bool, string; nil if none
 	Fixed   bool     // the product value cannot be changed by any layer
+	// OfProject: in the personal scope, the value of the repository replaces the
+	// one of the profile, wider or not. Repositories do not share these.
+	OfProject bool
 }
 
 var (
@@ -136,7 +139,7 @@ var schema = func() []Key {
 		prefKey("topology", KindEnum, []string{"auto", "solo"}, prefLayers, "auto"),
 		prefKey("workflow", KindEnum, []string{"adaptive"}, prefLayers, "adaptive"),
 		prefKey("tools", KindTextList, nil, prefLayers, []string{}),
-		prefKey("language", KindEnum, i18n.Languages, profileTask, i18n.English),
+		prefKey("language", KindEnum, i18n.Languages, prefLayers, i18n.English),
 		prefKey("output_format", KindText, nil, profileTask, "markdown"),
 	}
 	for role, model := range roleModels {
@@ -148,6 +151,8 @@ var schema = func() []Key {
 			if keys[i].Block == BlockPolicy {
 				keys[i].Fixed = true
 			}
+		case "permissions.execute", "workspace.additional_directories", "network.allowed_hosts":
+			keys[i].OfProject = true
 		}
 	}
 	return keys

@@ -21,7 +21,7 @@ func talk(t *testing.T) *Conversation {
 		t.Fatal(err)
 	}
 	inst := core.ClaudeInstance{Name: "personal", Executable: testenv.FakeClaude()}
-	c := NewConversation(context.Background(), inst, t.TempDir(), StreamArgs(settings, "mcp.json", "sonnet", ""))
+	c := NewConversation(context.Background(), inst, t.TempDir(), StreamArgs(settings, "mcp.json", "sonnet", "", ""))
 	t.Cleanup(func() { c.Close() })
 	return c
 }

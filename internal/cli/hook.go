@@ -141,7 +141,7 @@ func hookSessionStart(ctx context.Context, paths core.Paths, state hookState, ou
 	if len(text) > maxPolicyContext {
 		text = session.Truncate(text, maxPolicyContext) + "\n(Cut: the rest is shown by client-ai config show.)\n"
 	}
-	text += state.Subagents.Strategy() + memory.Instructions + state.Guide
+	text += state.Subagents.Strategy(state.Task != 0) + memory.Instructions + state.Guide
 	rules, rulesErr := confirmedRules(ctx, paths, state, min(maxRulesContext, maxContext-len(text)))
 	text += rules
 	// Read now and not in start, so that after /clear it is the latest one.
