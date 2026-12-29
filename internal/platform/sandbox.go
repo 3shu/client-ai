@@ -6,7 +6,7 @@ type SandboxInfo struct {
 	Available bool
 	Mechanism string   // what Claude Code uses on this system
 	Missing   []string // programs that must be installed first
-	Hint      string   // what the user can do when it is not available
+	Hint      string   // what the user can do when it is not available, or may fail
 }
 
 // Sandbox reports the sandbox support of this system.

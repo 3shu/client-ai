@@ -9,9 +9,12 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 
 	"github.com/3shu/client-ai/internal/i18n"
+	"github.com/3shu/client-ai/internal/platform"
+	"github.com/3shu/client-ai/internal/security"
 )
 
 const (
@@ -20,7 +23,7 @@ const (
 )
 
 func git(ctx context.Context, root string, env []string, args ...string) (string, error) {
-	cmd := exec.CommandContext(ctx, "git", append([]string{"--no-optional-locks", "-C", root}, args...)...)
+	cmd := exec.CommandContext(ctx, "git", slices.Concat(security.GitOptions(), []string{"--no-optional-locks", "-C", root}, args)...)
 	cmd.Env = append(os.Environ(), env...)
 	var out, errOut bytes.Buffer
 	cmd.Stdout, cmd.Stderr = &out, &errOut
@@ -28,6 +31,30 @@ func git(ctx context.Context, root string, env []string, args ...string) (string
 		return "", fmt.Errorf("git %s: %w: %s", strings.Join(args, " "), err, strings.TrimSpace(errOut.String()))
 	}
 	return strings.TrimRight(out.String(), "\r\n"), nil
+}
+
+// HooksDir returns the folder of the Git hooks if the repository keeps it among
+// its files, or "". Git runs them outside the sandbox.
+func HooksDir(ctx context.Context, root string) string {
+	// Without security.GitOptions, which would hide the answer.
+	out, err := exec.CommandContext(ctx, "git", "-C", root, "rev-parse", "--path-format=absolute", "--git-path", "hooks", "--absolute-git-dir").Output()
+	hooks, gitDir, ok := strings.Cut(strings.ReplaceAll(strings.TrimSpace(string(out)), "\r", ""), "\n")
+	if err != nil || !ok {
+		return ""
+	}
+	inside := func(path, dir string) bool {
+		rel, err := filepath.Rel(platform.PathKey(dir), platform.PathKey(path))
+		return err == nil && rel != "." && filepath.IsLocal(rel)
+	}
+	dir := filepath.FromSlash(hooks)
+	if !inside(dir, root) || inside(dir, filepath.FromSlash(gitDir)) {
+		return ""
+	}
+	// Husky points Git to .husky/_, whose scripts run the ones of .husky.
+	if parent := filepath.Dir(dir); filepath.Base(dir) == "_" && inside(parent, root) {
+		return parent
+	}
+	return dir
 }
 
 // Fingerprint identifies the code of a working tree: the Git tree it would
@@ -71,8 +98,8 @@ func withTree(ctx context.Context, root string, f func(tree string, env []string
 	env := []string{"GIT_INDEX_FILE=" + own, "GIT_OBJECT_DIRECTORY=" + filepath.Join(tmp, "objects"),
 		// In quotes: the path may contain the separator of the list.
 		`GIT_ALTERNATE_OBJECT_DIRECTORIES="` + strings.NewReplacer(`\`, `\\`, `"`, `\"`).Replace(objects) + `"`}
-	// These would leave files in .git or start a process.
-	config := []string{"-c", "core.splitIndex=false", "-c", "core.fsmonitor=false", "-c", "core.untrackedCache=false"}
+	// These would leave files in .git.
+	config := []string{"-c", "core.splitIndex=false", "-c", "core.untrackedCache=false"}
 	var tree string
 	for _, args := range [][]string{
 		{"add", "--all", "--", "."},

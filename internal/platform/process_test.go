@@ -89,14 +89,14 @@ func TestTerminateEndsDescendants(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			if !processAlive(child) {
+			if !ProcessAlive(child) {
 				t.Fatalf("child %d is not running before Terminate", child)
 			}
 			if err := p.Terminate(300 * time.Millisecond); err != nil {
 				t.Fatalf("Terminate: %v", err)
 			}
 			deadline := time.Now().Add(10 * time.Second)
-			for processAlive(child) {
+			for ProcessAlive(child) {
 				if time.Now().After(deadline) {
 					t.Fatalf("child %d still running after Terminate", child)
 				}

@@ -18,6 +18,7 @@ type Session struct {
 	ClientDir   string   // ~/.client-ai
 	OtherScopes []string // configuration directories and repositories of the other scopes
 	ExtraDirs   []string // policy.workspace.additional_directories, already checked
+	HooksDir    string   // the Git hooks, if they are among the files of the repository
 	HookProgram string   // absolute path of client-ai
 	Repo        RepoSettings
 }
@@ -196,6 +197,17 @@ func Translate(s Session) Settings {
 			p.Allow = append(p.Allow, "Edit("+d+"/**)")
 		}
 	}
+	// What is here can run later outside the sandbox, or change what Claude is
+	// told, so a person always sees the edit.
+	guarded := []string{filepath.Join(s.Root, ".claude")}
+	if s.HooksDir != "" {
+		guarded = append(guarded, s.HooksDir)
+	}
+	for _, dir := range guarded {
+		for _, d := range ruleDirs(dir) {
+			grant(ask, "Edit("+d+"/**)")
+		}
+	}
 	grant(execute, shellTools...)
 	grant(infra, webTools...)
 	if infra == allow {
@@ -252,6 +264,7 @@ func Translate(s Session) Settings {
 	if write != deny {
 		out.Sandbox.Filesystem.AllowWrite = s.ExtraDirs
 	}
+	out.Sandbox.Filesystem.DenyWrite = guarded
 	if write == deny {
 		out.Sandbox.Filesystem.DenyWrite = []string{s.Root}
 	}

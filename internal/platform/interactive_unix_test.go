@@ -37,7 +37,7 @@ func TestInteractiveSurvivesInterrupt(t *testing.T) {
 		t.Fatal(err)
 	}
 	time.Sleep(300 * time.Millisecond)
-	if !processAlive(cmd.Process.Pid) {
+	if !ProcessAlive(cmd.Process.Pid) {
 		t.Fatal("client-ai exited with Ctrl+C")
 	}
 	if _, err := os.Stat(filepath.Join(dir, "signal")); err == nil {

@@ -2,6 +2,8 @@ package platform
 
 import (
 	"errors"
+	"os"
+	"path/filepath"
 	"slices"
 	"testing"
 )
@@ -12,8 +14,10 @@ func TestSandboxLinux(t *testing.T) {
 		present     []string
 		wantOK      bool
 		wantMissing []string
+		restricted  bool
 	}{
 		{name: "both", present: []string{"bwrap", "socat"}, wantOK: true},
+		{name: "AppArmor", present: []string{"bwrap", "socat"}, wantOK: true, restricted: true},
 		{name: "no socat", present: []string{"bwrap"}, wantMissing: []string{"socat"}},
 		{name: "none", wantMissing: []string{"bwrap", "socat"}},
 	}
@@ -27,12 +31,20 @@ func TestSandboxLinux(t *testing.T) {
 				}
 				return "", errors.New("not found")
 			}
+			oldRestriction := restriction
+			t.Cleanup(func() { restriction = oldRestriction })
+			restriction = filepath.Join(t.TempDir(), "restriction")
+			if tt.restricted {
+				if err := os.WriteFile(restriction, []byte("1\n"), 0o600); err != nil {
+					t.Fatal(err)
+				}
+			}
 			got := Sandbox()
 			if got.Available != tt.wantOK || !slices.Equal(got.Missing, tt.wantMissing) {
 				t.Errorf("Sandbox() = %+v, want available %v, missing %v", got, tt.wantOK, tt.wantMissing)
 			}
-			if !got.Available && got.Hint == "" {
-				t.Error("no hint when the sandbox is missing")
+			if (got.Hint != "") != (!tt.wantOK || tt.restricted) {
+				t.Errorf("hint = %q", got.Hint)
 			}
 		})
 	}

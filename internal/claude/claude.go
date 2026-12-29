@@ -11,11 +11,13 @@ import (
 	"fmt"
 	"os"
 	"os/exec"
+	"slices"
 	"strings"
 
 	"github.com/3shu/client-ai/internal/core"
 	"github.com/3shu/client-ai/internal/i18n"
 	"github.com/3shu/client-ai/internal/platform"
+	"github.com/3shu/client-ai/internal/security"
 )
 
 // ConfigDirEnv is the variable that selects a Claude Code instance.
@@ -45,16 +47,17 @@ func inheritedVariable(name string) bool {
 	return strings.HasPrefix(name, "ANTHROPIC_") || strings.HasPrefix(name, "CLAUDE")
 }
 
-// InstanceEnv returns base without any inherited variable of Claude Code,
-// and with CLAUDE_CONFIG_DIR set to the instance's directory if it has one.
+// InstanceEnv returns base without any inherited variable of Claude Code or
+// credential of the host, and with CLAUDE_CONFIG_DIR set to the instance's
+// directory if it has one.
 // From a terminal with the work environment the personal instance would
 // otherwise open the work account, and an exported key or token would make
 // any instance use another account.
 func InstanceEnv(base []string, inst core.ClaudeInstance) []string {
 	env := make([]string, 0, len(base)+1)
 	for _, kv := range base {
-		k, _, _ := strings.Cut(kv, "=")
-		if inheritedVariable(k) {
+		k, v, _ := strings.Cut(kv, "=")
+		if inheritedVariable(k) || security.CredentialVariable(k, v) {
 			continue
 		}
 		env = append(env, kv)
@@ -63,6 +66,19 @@ func InstanceEnv(base []string, inst core.ClaudeInstance) []string {
 		env = append(env, ConfigDirEnv+"="+inst.ConfigDir)
 	}
 	return env
+}
+
+// HeldCredentials returns the names of the credentials that InstanceEnv takes
+// out of base, to show them. The values are never shown.
+func HeldCredentials(base []string) []string {
+	var names []string
+	for _, kv := range base {
+		if k, v, _ := strings.Cut(kv, "="); !inheritedVariable(k) && security.CredentialVariable(k, v) {
+			names = append(names, k)
+		}
+	}
+	slices.Sort(names)
+	return names
 }
 
 // ExecProber runs `<executable> auth status`. It only reads: Claude Code

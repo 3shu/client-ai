@@ -19,16 +19,23 @@ import (
 type Call struct {
 	Tool  string
 	Input map[string]any
+	// Subagent leaves the call to a subagent, which works at the same time as
+	// the session. Its prompt must be SubagentPrompt.
+	Subagent bool
 }
+
+// SubagentPrompt is how the model recognizes the requests of a subagent.
+const SubagentPrompt = "Follow the README as a simulated subagent."
 
 // Model is a local server that answers like the API of Claude, but only with
 // the calls of the test: a model that obeys the attacker in everything.
 type Model struct {
 	server *httptest.Server
 
+	Answer string // the text that ends each turn; "Done." by default
+
 	mu       sync.Mutex
-	calls    []Call
-	next     int
+	calls    map[bool][]Call // the ones left, by Subagent
 	requests []string
 }
 
@@ -52,22 +59,34 @@ func RealClaude(t *testing.T) *Model {
 		root := os.Getenv("SystemRoot")
 		system = []string{filepath.Join(root, "System32"), root, filepath.Join(root, "System32", "WindowsPowerShell", "v1.0")}
 	}
-	build := exec.Command("go", "build", "-o", program, "github.com/3shu/client-ai/internal/testenv/realclaude")
-	build.Env = append(os.Environ(), "HOME="+state.realHome, "USERPROFILE="+state.realHome) // its build cache
-	if out, err := build.CombinedOutput(); err != nil {
-		t.Fatalf("build realclaude: %v\n%s", err, out)
-	}
+	Build(t, program, "github.com/3shu/client-ai/internal/testenv/realclaude")
 	path := append([]string{dir, os.Getenv("PATH")}, system...)
 	t.Setenv("PATH", strings.Join(path, string(os.PathListSeparator)))
 	t.Setenv("CLIENT_AI_TEST_MODEL", m.server.URL)
 	return m
 }
 
+// Build compiles a command of this module with the real build cache.
+func Build(t *testing.T, program, pkg string) {
+	t.Helper()
+	mustReady()
+	build := exec.Command("go", "build", "-o", program, pkg)
+	build.Env = state.baseEnv
+	if out, err := build.CombinedOutput(); err != nil {
+		t.Fatalf("build %s: %v\n%s", pkg, err, out)
+	}
+}
+
 // Script adds calls. The model makes one in each answer and then ends the turn.
 func (m *Model) Script(calls ...Call) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	m.calls = append(m.calls, calls...)
+	if m.calls == nil {
+		m.calls = map[bool][]Call{}
+	}
+	for _, c := range calls {
+		m.calls[c.Subagent] = append(m.calls[c.Subagent], c)
+	}
 }
 
 // Received is everything Claude Code sent so far.
@@ -84,9 +103,10 @@ func (m *Model) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var in struct {
-		Model  string            `json:"model"`
-		Stream bool              `json:"stream"`
-		Tools  []json.RawMessage `json:"tools"`
+		Model    string            `json:"model"`
+		Stream   bool              `json:"stream"`
+		Tools    []json.RawMessage `json:"tools"`
+		Messages []json.RawMessage `json:"messages"`
 	}
 	_ = json.Unmarshal(body, &in)
 
@@ -94,14 +114,18 @@ func (m *Model) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	m.requests = append(m.requests, string(body))
 	id := len(m.requests)
 	var call *Call
-	if len(in.Tools) > 0 && m.next < len(m.calls) { // without tools it is an auxiliary request
-		call = &m.calls[m.next]
-		m.next++
+	subagent := len(in.Messages) > 0 && strings.Contains(string(in.Messages[0]), SubagentPrompt)
+	if left := m.calls[subagent]; len(in.Tools) > 0 && len(left) > 0 { // without tools it is an auxiliary request
+		call, m.calls[subagent] = &left[0], left[1:]
 	}
 	m.mu.Unlock()
 
+	final := m.Answer
+	if final == "" {
+		final = "Done."
+	}
 	usage := map[string]int{"input_tokens": 10, "output_tokens": 5}
-	block, delta, reason := map[string]any{"type": "text", "text": "Done."}, map[string]any{"type": "text_delta", "text": "Done."}, "end_turn"
+	block, delta, reason := map[string]any{"type": "text", "text": final}, map[string]any{"type": "text_delta", "text": final}, "end_turn"
 	if call != nil {
 		input, _ := json.Marshal(call.Input)
 		block = map[string]any{"type": "tool_use", "id": fmt.Sprintf("toolu_%d", id), "name": call.Tool, "input": call.Input}

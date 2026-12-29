@@ -216,3 +216,15 @@ func TestTranslateExtraDirs(t *testing.T) {
 		}
 	}
 }
+
+func TestTranslateGuardedFolders(t *testing.T) {
+	root := filepath.FromSlash("/src/p")
+	hooks := func(s *Session) { s.HooksDir = filepath.Join(root, ".githooks") }
+	s := translate(t, "policy: {permissions: {write: allow, execute: allow}}", hooks)
+	if !has(s.Permissions.Ask, "Edit(//src/p/.claude/**)", "Edit(//src/p/.githooks/**)") {
+		t.Errorf("ask = %v", s.Permissions.Ask)
+	}
+	if !has(s.Sandbox.Filesystem.DenyWrite, filepath.Join(root, ".claude"), filepath.Join(root, ".githooks")) {
+		t.Errorf("denyWrite = %v", s.Sandbox.Filesystem.DenyWrite)
+	}
+}

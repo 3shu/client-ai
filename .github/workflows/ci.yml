@@ -102,22 +102,14 @@ jobs:
           echo "TMP=$RUNNER_TEMP" >> "$GITHUB_ENV"
           echo "TEMP=$RUNNER_TEMP" >> "$GITHUB_ENV"
 
-      # Ubuntu does not let bubblewrap create user namespaces without a profile.
-      - name: Install the sandbox programs on Linux
+      # Ubuntu restricts user namespaces. An AppArmor profile for bubblewrap lets
+      # the sandbox start, but every command fails inside it.
+      - name: Prepare the sandbox on Linux
         if: runner.os == 'Linux'
         run: |
           sudo apt-get update
           sudo apt-get install -y bubblewrap socat
-          sudo tee /etc/apparmor.d/bwrap > /dev/null <<'EOF'
-          abi <abi/4.0>,
-          include <tunables/global>
-
-          profile bwrap /usr/bin/bwrap flags=(unconfined) {
-            userns,
-            include if exists <local/bwrap>
-          }
-          EOF
-          sudo systemctl reload apparmor
+          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
 
       # The package names its executable claude.exe on every system.
       - name: Install Claude Code

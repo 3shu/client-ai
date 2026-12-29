@@ -161,6 +161,11 @@ The effective policy combines product, profile, organization, repository and tas
 - The shell and `start` need an interactive terminal.
 - Memory search compares words, not meanings.
 - Work without a task is not reviewed, and `client-ai` does not block commits.
+- Credentials exported in the terminal, such as `GITHUB_TOKEN` or `SSH_AUTH_SOCK`, are not passed to the session. The agent cannot use `gh` or private packages with them; do it outside.
+- Inside a session, commands cannot write in `.claude/` or in the folder of the repository's Git hooks, so a `git checkout` that changes them fails.
+- The hooks of a repository run outside the sandbox, with your permissions. `client-ai` warns about them; review them.
+- Native Windows has no sandbox. Each command asks, and one that you approve can do whatever you can.
+- On Ubuntu, AppArmor may stop the sandbox or make every command fail. `doctor` warns about it.
 
 ## Development
 
@@ -171,6 +176,12 @@ go test ./...
 ```
 
 The tests use a temporary HOME and a fake Claude executable: they do not touch your real configuration. CI runs the tests on macOS (Intel), Linux and Windows, and builds for `amd64` and `arm64`.
+
+The evasion tests are the exception: they attack a real Claude Code with a simulated model and a temporary HOME, without an account. CI runs them on the three systems. To run them here, give the path of the executable:
+
+```bash
+CLIENT_AI_REAL_CLAUDE=/path/to/claude go test -run '^TestEvasion' ./internal/cli
+```
 
 ```
 cmd/client-ai/   entry point

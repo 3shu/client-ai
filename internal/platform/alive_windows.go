@@ -6,7 +6,8 @@ import "golang.org/x/sys/windows"
 
 const stillActive = 259
 
-func processAlive(pid int) bool {
+// ProcessAlive reports whether pid exists.
+func ProcessAlive(pid int) bool {
 	h, err := windows.OpenProcess(windows.PROCESS_QUERY_LIMITED_INFORMATION, false, uint32(pid))
 	if err != nil {
 		return false

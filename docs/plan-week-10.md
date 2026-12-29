@@ -96,7 +96,7 @@ Each attack checks the **effect**, not the message: the secret did not reach the
 | System | What is checked |
 | --- | --- |
 | macOS | Everything, with Seatbelt |
-| Linux | Everything, with bubblewrap. CI installs it with `socat` and the AppArmor profile Ubuntu needs |
+| Linux | Everything, with bubblewrap. CI installs it with `socat` and lifts the AppArmor restriction of Ubuntu |
 | Windows | There is no sandbox. The file rules and the hooks are checked, and that no command runs without approval |
 
 On Windows, a command the person approves can do whatever the person can. That is a limit of the system, and the README will say so.
@@ -125,7 +125,7 @@ Checked on December 29, 2026 in task 1, with Claude Code 2.1.358 on macOS, a tem
 
 | # | Assumption | Result |
 | --- | --- | --- |
-| 1 | The repository's sandbox entries are ignored with our `--settings` | Confirmed on macOS for `excludedCommands`, `allowUnsandboxedCommands`, `allowWrite`, `allowRead`, `allowedDomains`, `allowUnixSockets` and `allowAllUnixSockets`, also together with an `allow` rule for the command. No product code; task 6 leaves only tests, one for each key |
+| 1 | The repository's sandbox entries are ignored with our `--settings` | Confirmed on macOS for `excludedCommands`, `allowUnsandboxedCommands`, `allowWrite`, `allowRead`, `allowedDomains`, `allowUnixSockets` and `allowAllUnixSockets`, also together with an `allow` rule for the command. No product code; task 6 leaves only tests |
 | 2 | `claude auth status` reports a session with only a test key in the launcher | Confirmed |
 | 3 | `.claude/` can be closed to commands without breaking the session | Claude Code already closes part of it: commands cannot write its settings, `hooks` or `skills`, but they can create other files. `denyWrite` for the whole folder is checked in task 5 |
 | 4 | An unregistered repository in the home folder cannot be read by a command | Confirmed: neither with a command nor with the file tools. The limit written in the plan of the shell no longer applies there. Outside the home folder it was not checked |
@@ -147,15 +147,23 @@ Each one starts with its tests and ends with `gofmt -l .`, `go vet ./...` and `g
 | 1 | Check the assumptions and correct this plan | Results written here | Yes |
 | 2 | Simulated model, launcher and the first attack with its control | Passes on this Mac; without the variable it is skipped | Yes |
 | 3 | `evasion` job in CI | The first attack passes on the three systems, after a push by Mario | No |
-| 4 | Environment filter | Table of names and values; the names are shown, never the values | No |
-| 5 | Protected folders and Git options | Edits ask, commands fail, normal work in the repository still works | No |
-| 6 | Repository settings, according to task 1 | One case for each key that weakens the sandbox | No |
-| 7 | Leftovers | A dead process is cleaned; a live session is not touched | No |
-| 8 | The rest of the attacks | Every row of the table; each failure is fixed or recorded as a limit | No |
+| 4 | Environment filter | Table of names and values; the names are shown, never the values | Yes |
+| 5 | Protected folders and Git options | Edits ask, commands fail, normal work in the repository still works | Yes |
+| 6 | Repository settings, according to task 1 | One repository with every key that weakens the sandbox | Yes |
+| 7 | Leftovers | A dead process is cleaned; a live session is not touched | Yes |
+| 8 | The rest of the attacks | Every row of the table; each failure is fixed or recorded as a limit | On macOS; Linux and Windows wait for the CI |
 | 9 | README, `doctor` texts and `context.md` | Limits of each system written down | No |
 | 10 | Close | CI green on the three systems, and one real session in each instance | No |
 
 Task 3 comes early on purpose: Linux and Windows are where surprises are expected.
+
+## Found while doing it
+
+- **Ubuntu.** In the first run of the CI, macOS and Windows passed. On Linux, with the AppArmor profile of the documentation, the sandbox started but every command failed inside it. Nothing escapes, but it is not usable. The CI lifts the restriction with `sysctl`, and `doctor` warns when it is active.
+- **Tests that passed for the wrong reason.** Each protection was removed in a copy to see its test fail. Two did not: the attack from a subagent was made by the main session, because the name of the role was wrong, and the one of the hosts failed because of a certificate. Both are corrected, and the test now checks which agent makes each call.
+- **Also removed from the environment:** the `GIT_CONFIG_*` variables, which may hold an authorization header, and names that end in `_PASS`, `_PWD`, `_PAT` or `_AUTH`.
+- **Husky** points Git to `.husky/_`, whose scripts run the ones of `.husky`. The whole `.husky` is protected.
+- **Leftovers of earlier versions** do not have the process number, so they are not deleted.
 
 ## Approaches considered
 

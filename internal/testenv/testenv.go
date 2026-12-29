@@ -52,6 +52,7 @@ var state struct {
 	binDir     string
 	fakeClaude string
 	logFile    string
+	baseEnv    []string // the original environment
 }
 
 // Main isolates the process environment, runs the tests and exits. They expect
@@ -154,6 +155,7 @@ func setup() error {
 		return fmt.Errorf("claude resolves to %s instead of the fake %s", resolved, fakeClaude)
 	}
 
+	state.baseEnv = baseEnv
 	state.realHome = realHome
 	state.root = root
 	state.home = home
