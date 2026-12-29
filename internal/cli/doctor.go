@@ -164,11 +164,12 @@ func checkLayout(st *state) check {
 // sandbox client-ai still works, so it is a warning.
 func checkSandbox(info platform.SandboxInfo) check {
 	c := check{name: "Sandbox", detail: info.Mechanism}
-	if info.Available {
+	if info.Available && info.Hint == "" {
 		return c
 	}
 	c.status, c.hint = statusWarn, info.Hint
 	switch {
+	case info.Available: // it may not work
 	case len(info.Missing) > 0:
 		c.detail = i18n.T("not available: missing ", "no disponible: falta ") + strings.Join(info.Missing, ", ")
 	default:

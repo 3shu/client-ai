@@ -10,6 +10,9 @@
 // Claude executable and the directories of go and git. The real claude is never
 // reachable by name, and ~/.claude, the claude-sdc directory and
 // ~/.client-ai are never read or written.
+//
+// The evasion tests are the exception: RealClaude opens the real executable that
+// CLIENT_AI_REAL_CLAUDE names, with the same temporary home and a simulated model.
 package testenv
 
 import (
@@ -49,6 +52,7 @@ var state struct {
 	binDir     string
 	fakeClaude string
 	logFile    string
+	baseEnv    []string // the original environment
 }
 
 // Main isolates the process environment, runs the tests and exits. They expect
@@ -151,6 +155,7 @@ func setup() error {
 		return fmt.Errorf("claude resolves to %s instead of the fake %s", resolved, fakeClaude)
 	}
 
+	state.baseEnv = baseEnv
 	state.realHome = realHome
 	state.root = root
 	state.home = home

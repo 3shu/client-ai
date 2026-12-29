@@ -239,7 +239,7 @@ func lines(out string, err error) []string {
 }
 
 func git(ctx context.Context, root string, args ...string) (string, error) {
-	cmd := exec.CommandContext(ctx, "git", append([]string{"--no-optional-locks", "-C", root}, args...)...)
+	cmd := exec.CommandContext(ctx, "git", slices.Concat(security.GitOptions(), []string{"--no-optional-locks", "-C", root}, args)...)
 	var out bytes.Buffer
 	cmd.Stdout = &out
 	err := cmd.Run()

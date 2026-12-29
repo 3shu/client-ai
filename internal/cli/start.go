@@ -13,6 +13,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/spf13/cobra"
 
@@ -119,6 +120,7 @@ func checkTask(task string) error {
 // hookState is what the hooks of a session need. It lives next to the
 // settings file and is deleted with it.
 type hookState struct {
+	PID      int           `json:"pid"` // of the client-ai that opened the session
 	Project  string        `json:"project"`
 	Scope    string        `json:"scope"`
 	Root     string        `json:"root"`
@@ -364,6 +366,7 @@ func prepareSession(ctx context.Context, d Deps, out, errOut io.Writer, o startO
 
 	sandbox := d.sandbox()
 	started := d.now()
+	cleanLeftovers(ctx, st.paths, store, started)
 	branch := session.Branch(ctx, root)
 	if o.task != "" {
 		if current, err = store.CreateTask(ctx, p.Scope(), p.ID, o.task, class.Profile, branch, session.Head(ctx, root), started, func(taken func(string) bool) string {
@@ -392,7 +395,7 @@ func prepareSession(ctx context.Context, d Deps, out, errOut io.Writer, o startO
 	language, _ := eff.Get("preferences.language")
 	chosen := pref.Value.(string)
 	settings := claude.Translate(claude.Session{ID: id, Policy: eff, Sandbox: sandbox.Available, Root: root,
-		ClientDir: st.paths.Root, OtherScopes: append(others, otherProjects(st, p, root)...), ExtraDirs: extra, HookProgram: program, Repo: repo})
+		ClientDir: st.paths.Root, OtherScopes: append(others, otherProjects(st, p, root)...), ExtraDirs: extra, HooksDir: workflow.HooksDir(ctx, root), HookProgram: program, Repo: repo})
 	state := hookState{Project: p.ID, Scope: p.Scope(), Root: root, Head: session.Head(ctx, root),
 		Limits: claude.LimitsOf(eff, repo), Context: policyContext(p, eff), Language: language.Value.(string),
 		InstanceDir: instanceDir(st, inst), Subagents: claude.OrchestratorLimits(eff),
@@ -438,6 +441,9 @@ func (s *preparedSession) print(ctx context.Context, out, errOut io.Writer) {
 		taskLine = fmt.Sprintf(i18n.T("#%d; risk %s; %s", "#%d; riesgo %s; %s"), s.task.ID, s.class.Label(), s.state.Subagents.BudgetText(s.class.Profile))
 	}
 	printStart(out, s.st, s.project, s.eff, s.inst, s.model, s.sandbox, taskLine, s.state)
+	if names := claude.HeldCredentials(os.Environ()); len(names) > 0 {
+		fmt.Fprintf(out, i18n.T("Env        not passed to Claude Code: %s\n", "Entorno    no se pasa a Claude Code: %s\n"), strings.Join(names, ", "))
+	}
 	for _, l := range s.documents {
 		fmt.Fprintf(out, i18n.T("Documents  %s\n", "Documentos %s\n"), l)
 	}
@@ -631,6 +637,28 @@ func within(p, dir string) bool {
 	return p == dir || strings.HasPrefix(p, strings.TrimSuffix(dir, string(filepath.Separator))+string(filepath.Separator))
 }
 
+// cleanLeftovers deletes the private files of the sessions whose client-ai
+// died without closing them, and closes their records. If another program has
+// taken the process number they stay until a later start.
+func cleanLeftovers(ctx context.Context, paths core.Paths, store *storage.Store, now time.Time) {
+	files, _ := filepath.Glob(filepath.Join(sessionsDir(paths), "*-state.json"))
+	for _, file := range files {
+		data, err := os.ReadFile(file)
+		var state hookState
+		if err != nil || json.Unmarshal(data, &state) != nil || state.PID == 0 || platform.ProcessAlive(state.PID) {
+			continue
+		}
+		id := strings.TrimSuffix(filepath.Base(file), "-state.json")
+		// It fails if the session was already closed or never recorded. The
+		// files hold a token, so they go in any case.
+		_ = store.EndSession(ctx, id, now, -1)
+		os.RemoveAll(pluginDir(paths, id))
+		for _, suffix := range []string{".json", "-mcp.json", "-state.json"} { // the state last: it is what finds the rest
+			os.Remove(filepath.Join(sessionsDir(paths), id+suffix))
+		}
+	}
+}
+
 // writeSession writes the private files of a session: the settings, the state
 // of its hooks and, if mcp is not nil, the MCP configuration. cleanup deletes
 // them.
@@ -643,6 +671,7 @@ func writeSession(paths core.Paths, id string, settings claude.Settings, state h
 	if err != nil {
 		return "", "", nil, err
 	}
+	state.PID = os.Getpid()
 	settingsFile = filepath.Join(dir, id+".json")
 	files := map[string]any{settingsFile: settings, stateFile: state}
 	if mcp != nil {

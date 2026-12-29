@@ -19,7 +19,8 @@ func TestInstanceEnv(t *testing.T) {
 	base := []string{"PATH=/bin", "CLAUDE_CONFIG_DIR=/inherited/work", "HOME=/home/me",
 		// Any of these would change the account, the server or the model.
 		"ANTHROPIC_API_KEY=k", "ANTHROPIC_AUTH_TOKEN=t", "ANTHROPIC_BASE_URL=u", "ANTHROPIC_MODEL=opus",
-		"CLAUDE_CODE_OAUTH_TOKEN=t", "CLAUDE_CODE_USE_BEDROCK=1", "CLAUDECODE=1"}
+		"CLAUDE_CODE_OAUTH_TOKEN=t", "CLAUDE_CODE_USE_BEDROCK=1", "CLAUDECODE=1",
+		"SSH_AUTH_SOCK=/tmp/agent", "GITHUB_TOKEN=t"}
 	tests := []struct {
 		name string
 		inst core.ClaudeInstance
@@ -39,6 +40,9 @@ func TestInstanceEnv(t *testing.T) {
 	}
 	if base[1] != "CLAUDE_CONFIG_DIR=/inherited/work" {
 		t.Fatal("InstanceEnv modified its input")
+	}
+	if got := HeldCredentials(base); !reflect.DeepEqual(got, []string{"GITHUB_TOKEN", "SSH_AUTH_SOCK"}) {
+		t.Errorf("HeldCredentials = %v", got)
 	}
 }
 
