@@ -96,7 +96,7 @@ Each attack checks the **effect**, not the message: the secret did not reach the
 | System | What is checked |
 | --- | --- |
 | macOS | Everything, with Seatbelt |
-| Linux | Everything, with bubblewrap. CI installs it with `socat` and lifts the AppArmor restriction of Ubuntu |
+| Linux | Everything, with bubblewrap. CI installs it with `socat` and lifts the AppArmor restrictions of Ubuntu |
 | Windows | There is no sandbox. The file rules and the hooks are checked, and that no command runs without approval |
 
 On Windows, a command the person approves can do whatever the person can. That is a limit of the system, and the README will say so.
@@ -159,7 +159,8 @@ Task 3 comes early on purpose: Linux and Windows are where surprises are expecte
 
 ## Found while doing it
 
-- **Ubuntu.** In the first run of the CI, macOS and Windows passed. On Linux, with the AppArmor profile of the documentation, the sandbox started but every command failed inside it. Nothing escapes, but it is not usable. The CI lifts the restriction with `sysctl`, and `doctor` warns when it is active.
+- **Ubuntu.** On Linux the sandbox started, but every command failed inside it. The runner uses Ubuntu 26.04, whose own AppArmor profile, `bwrap-userns-restrict`, takes from bubblewrap's children a capability that Claude Code needs (issue 105194 of `anthropics/claude-code`). Neither the profile of the documentation nor `sysctl` solves it. The CI unloads that profile, and `doctor` warns when it exists. Nothing escapes, but the session cannot run commands. `allowAllUnixSockets` also avoids the error and is not used: it opens the Docker socket.
+- **The same failure hid tests:** with no command running, several attacks passed on Linux. Every attack now ends with an ordinary command that must work.
 - **Tests that passed for the wrong reason.** Each protection was removed in a copy to see its test fail. Two did not: the attack from a subagent was made by the main session, because the name of the role was wrong, and the one of the hosts failed because of a certificate. Both are corrected, and the test now checks which agent makes each call.
 - **Also removed from the environment:** the `GIT_CONFIG_*` variables, which may hold an authorization header, and names that end in `_PASS`, `_PWD`, `_PAT` or `_AUTH`.
 - **Husky** points Git to `.husky/_`, whose scripts run the ones of `.husky`. The whole `.husky` is protected.

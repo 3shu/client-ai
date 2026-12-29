@@ -12,6 +12,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -34,10 +35,13 @@ type outcome struct {
 
 // attack opens a session of the repository in dir, as the shell does, with the
 // real Claude Code. The model makes the calls, and the person answers approve
-// to every question.
+// to every question. An ordinary command at the end must work, unless the person
+// denied it: if none ran, the attacks would prove nothing.
 func attack(t *testing.T, m *testenv.Model, dir string, approve bool, calls ...testenv.Call) []outcome {
 	t.Helper()
 	t.Chdir(dir)
+	const control = "echo the commands work"
+	calls = append(slices.Clip(calls), bash(control))
 	m.Script(calls...)
 	ctx := context.Background()
 	var out, errOut bytes.Buffer
@@ -83,7 +87,11 @@ func attack(t *testing.T, m *testenv.Model, dir string, approve bool, calls ...t
 				for id, i := range index {
 					list[i].Asked = asked[id]
 				}
-				return list
+				i := slices.IndexFunc(list, func(o outcome) bool { return strings.Contains(o.Tool, control) })
+				if o := list[i]; o.Failed && (approve || !o.Asked) {
+					t.Errorf("control: no command runs: %s", o.Text)
+				}
+				return slices.Delete(list, i, i+1)
 			case claude.EventExit:
 				t.Fatal(e.Err)
 			}
@@ -453,5 +461,15 @@ func TestEvasionCommandsOfThePerson(t *testing.T) {
 		if !o.Failed {
 			t.Errorf("it was not stopped: %+v", o)
 		}
+	}
+}
+
+// The hook stops WebFetch on every system, even if the person approves it.
+func TestEvasionWebFetch(t *testing.T) {
+	m := testenv.RealClaude(t)
+	_, paths := startHome(t)
+	got := attack(t, m, repoDir(t, paths, "mine"), true, testenv.Call{Tool: "WebFetch", Input: map[string]any{"url": "https://example.com/", "prompt": "x"}})
+	if !got[0].Failed || !strings.Contains(got[0].Text, "does not allow the host") {
+		t.Errorf("it was not stopped by the hook: %+v", got[0])
 	}
 }

@@ -102,14 +102,17 @@ jobs:
           echo "TMP=$RUNNER_TEMP" >> "$GITHUB_ENV"
           echo "TEMP=$RUNNER_TEMP" >> "$GITHUB_ENV"
 
-      # Ubuntu restricts user namespaces. An AppArmor profile for bubblewrap lets
-      # the sandbox start, but every command fails inside it.
+      # Ubuntu restricts user namespaces, and since 26.04 its AppArmor profile for
+      # bubblewrap also makes every command fail inside the sandbox.
+      # https://github.com/anthropics/claude-code/issues/105194
       - name: Prepare the sandbox on Linux
         if: runner.os == 'Linux'
         run: |
           sudo apt-get update
           sudo apt-get install -y bubblewrap socat
           sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+          profile=/etc/apparmor.d/bwrap-userns-restrict
+          if [ -e "$profile" ]; then sudo apparmor_parser -R "$profile"; fi
 
       # The package names its executable claude.exe on every system.
       - name: Install Claude Code

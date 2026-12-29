@@ -165,7 +165,7 @@ The effective policy combines product, profile, organization, repository and tas
 - Inside a session, commands cannot write in `.claude/` or in the folder of the repository's Git hooks, so a `git checkout` that changes them fails.
 - The hooks of a repository run outside the sandbox, with your permissions. `client-ai` warns about them; review them.
 - Native Windows has no sandbox. Each command asks, and one that you approve can do whatever you can.
-- On Ubuntu, AppArmor may stop the sandbox or make every command fail. `doctor` warns about it.
+- On Ubuntu, AppArmor may stop the sandbox or make every command fail; on 26.04 it does so by default ([issue](https://github.com/anthropics/claude-code/issues/105194)). Nothing runs outside the sandbox, but the session cannot run commands. `doctor` warns about it.
 
 ## Development
 
