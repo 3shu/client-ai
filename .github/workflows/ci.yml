@@ -1,8 +1,13 @@
 name: CI
 
+# A branch is tested through its pull request. Running on its pushes too would
+# ask for every runner twice, and the macOS ones are scarce.
 on:
   push:
+    branches: [main]
   pull_request:
+  schedule: # only the evasion tests, with the latest Claude Code
+    - cron: "0 12 * * 1"
 
 permissions:
   contents: read
@@ -10,6 +15,7 @@ permissions:
 jobs:
   test:
     name: test (${{ matrix.os }})
+    if: github.event_name != 'schedule'
     strategy:
       fail-fast: false
       matrix:
@@ -49,6 +55,7 @@ jobs:
 
   build:
     name: build (${{ matrix.goos }}/${{ matrix.goarch }})
+    if: github.event_name != 'schedule'
     strategy:
       fail-fast: false
       matrix:
@@ -68,3 +75,61 @@ jobs:
           GOARCH: ${{ matrix.goarch }}
           CGO_ENABLED: "0"
         run: go build -o /dev/null ./cmd/client-ai
+
+  # Attacks on the real Claude Code with a simulated model: no account and no
+  # secrets. See docs/plan-week-10.md.
+  evasion:
+    name: evasion (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-15-intel, ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    env:
+      CLAUDE_CODE_VERSION: ${{ github.event_name == 'schedule' && 'latest' || '2.1.358' }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+
+      - name: Use the runner temp dir on Windows
+        if: runner.os == 'Windows'
+        shell: bash
+        run: |
+          echo "TMP=$RUNNER_TEMP" >> "$GITHUB_ENV"
+          echo "TEMP=$RUNNER_TEMP" >> "$GITHUB_ENV"
+
+      # Ubuntu does not let bubblewrap create user namespaces without a profile.
+      - name: Install the sandbox programs on Linux
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y bubblewrap socat
+          sudo tee /etc/apparmor.d/bwrap > /dev/null <<'EOF'
+          abi <abi/4.0>,
+          include <tunables/global>
+
+          profile bwrap /usr/bin/bwrap flags=(unconfined) {
+            userns,
+            include if exists <local/bwrap>
+          }
+          EOF
+          sudo systemctl reload apparmor
+
+      # The package names its executable claude.exe on every system.
+      - name: Install Claude Code
+        shell: bash
+        run: |
+          dir="$RUNNER_TEMP/claude-code"
+          mkdir -p "$dir"
+          npm install --prefix "$dir" "@anthropic-ai/claude-code@$CLAUDE_CODE_VERSION"
+          file="$dir/node_modules/@anthropic-ai/claude-code/bin/claude.exe"
+          "$file" --version
+          if [ "$RUNNER_OS" = Windows ]; then file="$(cygpath -w "$file")"; fi
+          echo "CLIENT_AI_REAL_CLAUDE=$file" >> "$GITHUB_ENV"
+
+      - name: go test
+        run: go test -count=1 -v -run "^TestEvasion" ./internal/cli

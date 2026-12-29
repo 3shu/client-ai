@@ -10,6 +10,9 @@
 // Claude executable and the directories of go and git. The real claude is never
 // reachable by name, and ~/.claude, the claude-sdc directory and
 // ~/.client-ai are never read or written.
+//
+// The evasion tests are the exception: RealClaude opens the real executable that
+// CLIENT_AI_REAL_CLAUDE names, with the same temporary home and a simulated model.
 package testenv
 
 import (

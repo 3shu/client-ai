@@ -137,6 +137,9 @@ Puntos técnicos:
 - El plan de la semana 9 está aprobado (24 de diciembre de 2026): `docs/plan-week-9.md`. El riesgo medio también exige revisión; los hallazgos graves y medios impiden cerrar; se ofrece una sola corrección; aceptar un hallazgo exige un motivo, y el riesgo alto, siempre la aprobación de una persona.
 - El catálogo tiene siete skills, incluidas en el binario, y las de cada ámbito van en `~/.client-ai/skills/<ámbito>/`.
 - La semana 9 se cierra sin haber probado la revisión en una sesión real (28 de diciembre de 2026). Queda pendiente cerrar una tarea con su revisión en cada instancia, antes de repartirlo en SDC.
+- Las pruebas de evasión de la semana 10 se ejecutan en la CI de los tres sistemas, con Claude Code real y modelo simulado (29 de diciembre de 2026). Las demás pruebas automáticas siguen con el ejecutable falso.
+- El plan de la semana 10 está aprobado (29 de diciembre de 2026): `docs/plan-week-10.md`. Las credenciales del entorno nunca llegan a la sesión, sin excepciones; editar `.claude/` o la carpeta de hooks de Git siempre pregunta, y los comandos no pueden escribir ahí; si un repositorio debilita el sandbox y no se puede anular, la sesión no se abre.
+- La CI usa una versión fija de Claude Code en cada ejecución y la última una vez por semana. Se ejecuta en los PR y en los push a `main`, no en cada push de una rama; por eso el PR de cada semana se abre como borrador desde el principio. Los backups y `retention_days` pasan a la semana 11.
 - Lo usarán Mario y quizá unas cuatro personas del equipo de SDC.
 
 ## Propuestas sin confirmar
@@ -180,6 +183,7 @@ El Foundation MVP incluye `init`, `project add`, `doctor` y `start`.
 - `docs/plan-semana-8.md`: plan de la semana 8, cerrada.
 - `docs/plan-client-shell.md`: plan del shell propio, cerrado.
 - `docs/plan-week-9.md`: plan de la semana 9, en inglés, cerrada.
+- `docs/plan-week-10.md`: plan de la semana 10, en inglés, aprobado.
 - `docs/politicas.md`: copia de las [políticas y configuración por capas](https://claude.ai/artifact/Sw4tdgKQWd3xDav5rbxrFX).
 - El [diseño del orquestador](https://claude.ai/artifact/EjL5SVZMr9FGdnRCRmmFcb) sigue en redacción y todavía no tiene copia aquí.
 
